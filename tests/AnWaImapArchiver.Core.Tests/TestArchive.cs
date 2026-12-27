@@ -31,7 +31,9 @@ public sealed class TestArchive : IDisposable
 
     public MailArchive Archive { get; private set; }
 
-    public ServerCleanup Cleanup { get; } = new(new ImapConnector(), NullLogger<ServerCleanup>.Instance);
+    public ServerCleanup Cleanup { get; } = new(new ImapConnector(), new ServerDeletion(new ImapConnector(), NullLogger<ServerDeletion>.Instance), NullLogger<ServerCleanup>.Instance);
+
+    public ServerDeletion Deletion { get; } = new(new ImapConnector(), NullLogger<ServerDeletion>.Instance);
 
     public ArchiveMaintenance Maintenance { get; } = new(NullLogger<ArchiveMaintenance>.Instance);
 
@@ -48,9 +50,9 @@ public sealed class TestArchive : IDisposable
 
     public MailArchive Open(string index = "Index") => Archive = MailArchive.Open(Root, Path.Combine(_folder, index));
 
-    public Task<ArchiveRunResult> RunAsync(CancellationToken? cancellationToken = null, IProgress<ArchiveProgress>? progress = null) =>
-        new ArchiveRunner(new ImapConnector(), NullLogger<ArchiveRunner>.Instance)
-            .RunAsync(Archive, Account, FakeImapServer.Password, progress, cancellationToken ?? TestContext.Current.CancellationToken);
+    public Task<ArchiveRunResult> RunAsync(CancellationToken? cancellationToken = null, IProgress<ArchiveProgress>? progress = null, ArchiveRequest? request = null) =>
+        new ArchiveRunner(new ImapConnector(), Deletion, NullLogger<ArchiveRunner>.Instance)
+            .RunAsync(Archive, Account, FakeImapServer.Password, request ?? new ArchiveRequest(), progress, cancellationToken ?? TestContext.Current.CancellationToken);
 
     public void Dispose()
     {

@@ -36,13 +36,13 @@ public sealed class FakeFolder(string name, string attributes = "")
 
     public List<FakeMessage> Messages { get; } = [];
 
-    public FakeMessage Add(string subject, string body = "Hallo", int ageInDays = 0, string flags = "\\Seen", string? attachment = null, bool withMessageId = true, string sender = "Erika Beispiel <erika@example.org>")
+    public FakeMessage Add(string subject, string body = "Hallo", int ageInDays = 0, string flags = "\\Seen", string? attachment = null, bool withMessageId = true, string? html = null, string sender = "Erika Beispiel <erika@example.org>")
     {
         DateTimeOffset date = DateTimeOffset.UtcNow.AddDays(-ageInDays);
         var message = new MimeMessage { Subject = subject, Date = date };
         message.From.Add(MailboxAddress.Parse(sender));
         message.To.Add(new MailboxAddress("Max Muster", "max@example.org"));
-        var builder = new BodyBuilder { TextBody = body };
+        var builder = new BodyBuilder { TextBody = body, HtmlBody = html };
         if (attachment is not null)
         {
             builder.Attachments.Add(attachment, "Inhalt des Anhangs"u8.ToArray());
@@ -125,6 +125,12 @@ public sealed class FakeImapServer : IDisposable
 
     /// <summary>Closes the connection after this number of downloads.</summary>
     public int? DropAfterDownloads { get; set; }
+
+    /// <summary>Added to the reported sizes, for servers that report wrong ones.</summary>
+    public int SizeError { get; set; }
+
+    /// <summary>Closes the connection before this command is answered, once.</summary>
+    public string? DropOnceBefore { get; set; }
 
     /// <summary>Delay per download, for watching the progress.</summary>
     public TimeSpan Delay { get; init; }
@@ -221,6 +227,12 @@ public sealed class FakeImapServer : IDisposable
                 }
             }
 
+            if (DropOnceBefore == command)
+            {
+                DropOnceBefore = null;
+                return;
+            }
+
             switch (command)
             {
                 case "CAPABILITY":
@@ -241,7 +253,8 @@ public sealed class FakeImapServer : IDisposable
                         : $"* FLAGS (\\Seen \\Deleted \\Flagged)\r\n* {selected.Messages.Count} EXISTS\r\n* 0 RECENT\r\n* OK [PERMANENTFLAGS (\\Seen \\Deleted \\Flagged)] ok\r\n* OK [UIDVALIDITY {selected.UidValidity}] ok\r\n{tag} OK [{(command == "SELECT" ? "READ-WRITE" : "READ-ONLY")}] done\r\n");
                     break;
                 case "UID SEARCH":
-                    await SendAsync($"* SEARCH{string.Concat(selected!.Messages.Select(m => " " + m.Uid))}\r\n{tag} OK done\r\n");
+                    string text = Regex.Match(arguments, "TEXT \"?(.+?)\"?$").Groups[1].Value;
+                    await SendAsync($"* SEARCH{string.Concat(selected!.Messages.Where(m => ContainsText(m, text)).Select(m => " " + m.Uid))}\r\n{tag} OK done\r\n");
                     break;
                 case "UID FETCH":
                     string[] fetch = arguments.Split(' ', 2);
@@ -278,7 +291,7 @@ public sealed class FakeImapServer : IDisposable
                         }
                         else
                         {
-                            await SendAsync($"* {number} FETCH (UID {message.Uid} FLAGS ({string.Join(' ', message.Flags)}) INTERNALDATE \"{message.Received.ToString("dd-MMM-yyyy HH:mm:ss", CultureInfo.InvariantCulture)} +0000\" RFC822.SIZE {message.Content.Length} ENVELOPE {Envelope(message)})\r\n");
+                            await SendAsync($"* {number} FETCH (UID {message.Uid} FLAGS ({string.Join(' ', message.Flags)}) INTERNALDATE \"{message.Received.ToString("dd-MMM-yyyy HH:mm:ss", CultureInfo.InvariantCulture)} +0000\" RFC822.SIZE {message.Content.Length + SizeError}{(fetch[1].Contains("ENVELOPE", StringComparison.Ordinal) ? $" ENVELOPE {Envelope(message)}" : string.Empty)}{(fetch[1].Contains("BODYSTRUCTURE", StringComparison.Ordinal) ? $" BODYSTRUCTURE {Structure(message)}" : string.Empty)})\r\n");
                         }
                     }
 
@@ -305,7 +318,11 @@ public sealed class FakeImapServer : IDisposable
                 case "LOGOUT":
                     await SendAsync($"* BYE\r\n{tag} OK done\r\n");
                     return;
-                case "NOOP":
+                case "DELETE":
+                    int removed = Folders.RemoveAll(f => f.Name == arguments.Trim('"') && f.Messages.Count == 0);
+                    await SendAsync(removed == 1 ? $"{tag} OK done\r\n" : $"{tag} NO not possible\r\n");
+                    break;
+                case "NOOP" or "UNSELECT" or "CLOSE":
                     await SendAsync($"{tag} OK done\r\n");
                     break;
                 default:
@@ -354,7 +371,33 @@ public sealed class FakeImapServer : IDisposable
             : "NIL";
         string subject = Encoding.ASCII.GetString(Rfc2047.EncodeText(Encoding.UTF8, mime.Subject ?? string.Empty)).Replace("\"", "\\\"", StringComparison.Ordinal);
         string id = mime.MessageId is null ? "NIL" : $"\"<{mime.MessageId}>\"";
-        return $"(NIL \"{subject}\" {from} {from} {from} NIL NIL NIL NIL {id})";
+        return $"(NIL \"{subject}\" {from} {from} {from} ((\"Max Muster\" NIL \"max\" \"example.org\")) NIL NIL NIL {id})";
+    }
+
+    private static bool ContainsText(FakeMessage message, string text)
+    {
+        if (text.Length == 0)
+        {
+            return true;
+        }
+
+        MimeMessage mime = MimeMessage.Load(new MemoryStream(message.Content));
+        return $"{mime.Subject}\n{mime.From}\n{mime.TextBody}".Contains(text, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private static string Structure(FakeMessage message)
+    {
+        const string plain = "(\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 10 1 NIL NIL NIL NIL)";
+        try
+        {
+            string attachments = string.Concat(MimeMessage.Load(new MemoryStream(message.Content)).Attachments.OfType<MimePart>()
+                .Select(a => $"(\"APPLICATION\" \"OCTET-STREAM\" NIL NIL NIL \"BASE64\" 10 NIL (\"ATTACHMENT\" (\"FILENAME\" \"{a.FileName}\")) NIL NIL)"));
+            return attachments.Length == 0 ? plain : $"({plain}{attachments} \"MIXED\" NIL NIL NIL NIL)";
+        }
+        catch (FormatException)
+        {
+            return plain;
+        }
     }
 
     private static async Task<string?> ReadLineAsync(Stream stream)

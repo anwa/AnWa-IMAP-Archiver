@@ -1,15 +1,19 @@
 # AnWa-IMAP-Archiver
 
-Windows desktop tool that copies the mails of any number of IMAP accounts into a local archive and makes them searchable. The user interface is German.
+Windows desktop tool that shows the mailboxes of any number of IMAP accounts and moves or copies their mails into a local, searchable archive. The user interface is German.
 
 ## Features
 
 - **Any number of accounts**, archived one by one or all together. A failing account does not stop the others.
-- **Archiving only reads the server.** Nothing is changed or marked as read. Every run loads only new mails, and an interrupted run continues where it stopped.
+- **Mailbox view** of the server: folders and mails with their sizes including attachments. Reading a mail does not mark it as read.
+- **Archiving moves mails.** Everything, folders or single mails can be selected. With "Löschen auf Server", on by default, a mail is deleted on the server after its complete copy was verified; without it, mails are only copied. An interrupted run continues where it stopped.
+- **Folders stay on the server** unless the option to delete empty folders is switched on. The inbox and special folders always stay.
+- **Permanent deletion** of selected mails on the server or in the archive, after a confirmation.
 - **Open archive format.** Every mail is one `.eml` file with its original content, in folders like those on the server. Mails deleted on the server stay in the archive.
-- **Folder selection** per account. By default everything except junk and trash is archived; new folders are included automatically.
-- **Full-text search** in subject, sender, recipients, text and attachment names, with filters for account, folder and attachments.
-- **Mail view** as text, attachments can be saved, and the original opens in the default mail program. HTML mails are shown as text and load nothing from the internet.
+- **Folder selection** per account for archiving a whole account. By default everything except junk and trash is archived; new folders are included automatically.
+- **Full-text search** in subject, sender, recipients, text and attachment names of the archive. On the server, subject and names are filtered at once, and the server searches the full text on request.
+- **Sorting and filters** by size, date, attachments, unread and not archived mails.
+- **Mail view** with HTML mails and their pictures. Scripts never run, and pictures from the internet are loaded only on request. Documents and pictures can be opened, all attachments can be saved. The view needs the Microsoft Edge WebView2 runtime, which is part of Windows 11; without it mails are shown as text.
 - **Archive check** compares every file with its SHA-256 checksum. The next run loads missing or changed mails again when the server still has them.
 - **Server clean-up** deletes old archived mails on the server, only after a preview and a confirmation.
 
@@ -38,6 +42,16 @@ A mailbox is identified by user name and server. When either changes, the tool t
 The file name consists of the date, the subject, the number of the mail on the server (UIDVALIDITY and UID) and the start of its SHA-256 checksum.
 
 The archive folder can be on a network drive. The search index is a cache in `%LOCALAPPDATA%\AnWa-IMAP-Archiver\Index`; when it is missing, for example on another PC, it is rebuilt from the archive. Only one PC should archive into the same folder.
+
+## Check before a deletion
+
+After archiving, a mail is deleted on the server only when
+
+- its file in the archive matches the SHA-256 checksum of the downloaded mail; the file is the complete original with all attachments,
+- the server still has the same mail under the same number: Message-ID and size are equal, or a second download has the same checksum,
+- the server supports the IMAP extension UIDPLUS.
+
+Otherwise the mail stays on the server, and the result names the folder.
 
 ## Server clean-up
 

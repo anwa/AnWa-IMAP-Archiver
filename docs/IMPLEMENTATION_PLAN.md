@@ -11,6 +11,16 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Server clean-up with preview and confirmation
 - [ ] Tested by the user with real accounts
 
+## M2 – Mailbox view and moving mails (`feature/mailbox`, v0.2.0)
+
+- [x] Folders and mails of the server with sizes, reading without changing anything
+- [x] Selection of everything, folders or single mails
+- [x] Moving with verification of the complete copy, optional deletion of empty folders
+- [x] Permanent deletion on the server and in the archive
+- [x] Archive as a mail program: HTML view, attachments, sorting, filters, full-text search
+- [x] Window in the foreground at start
+- [ ] Tested by the user with real accounts
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

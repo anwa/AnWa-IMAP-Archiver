@@ -19,12 +19,11 @@ namespace AnWaImapArchiver.ViewModels;
 /// time; the properties are changed on the UI thread only.
 /// </summary>
 public sealed class MainViewModel(ISettingsService settings, AccountStore accountStore, ICredentialStore credentials, IUserDataLocation userData,
-    ArchiveRunner runner, ArchiveMaintenance maintenance, ILogger<MainViewModel> logger) : Observable
+    ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
 {
     private List<MailAccount> _accounts = [];
     private List<ArchivedAccount> _archivedAccounts = [];
     private CancellationTokenSource? _operation;
-    private int _searchNumber;
     private bool _refreshing;
 
     /// <summary>The opened archive, or null while there is none.</summary>
@@ -34,7 +33,8 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
 
     public ObservableCollection<AccountItem> AccountItems { get; } = [];
 
-    public ObservableCollection<FolderOption> Folders { get; } = [];
+    /// <summary>Folders and mails of the selected account.</summary>
+    public BrowserViewModel Browser { get; } = browser;
 
     /// <summary>The running operation, for closing the window; completed when nothing runs.</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
@@ -65,93 +65,11 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
                 Raise(nameof(ArchiveButtonText));
                 if (!_refreshing)
                 {
-                    RefreshFolders();
-                    _ = SearchAsync();
+                    _ = ShowAccountAsync();
                 }
             }
         }
     }
-
-    public FolderOption? SelectedFolder
-    {
-        get;
-        set
-        {
-            if (Set(ref field, value) && !_refreshing)
-            {
-                _ = SearchAsync();
-            }
-        }
-    }
-
-    public string SearchText
-    {
-        get;
-        set
-        {
-            if (Set(ref field, value))
-            {
-                _ = SearchAsync(delay: true);
-            }
-        }
-    } = string.Empty;
-
-    public bool OnlyWithAttachments
-    {
-        get;
-        set
-        {
-            if (Set(ref field, value))
-            {
-                _ = SearchAsync();
-            }
-        }
-    }
-
-    public IReadOnlyList<MessageItem> Messages
-    {
-        get;
-        private set => Set(ref field, value);
-    } = [];
-
-    public string ResultText
-    {
-        get;
-        private set => Set(ref field, value);
-    } = string.Empty;
-
-    public MessageItem? SelectedMessage
-    {
-        get;
-        set
-        {
-            if (Set(ref field, value))
-            {
-                _ = LoadContentAsync(value);
-            }
-        }
-    }
-
-    public MessageContent? Content
-    {
-        get;
-        private set
-        {
-            if (Set(ref field, value))
-            {
-                Raise(nameof(HasContent));
-                Raise(nameof(ContentHint));
-            }
-        }
-    }
-
-    public bool HasContent => Content is not null;
-
-    public string ContentHint
-    {
-        get => Content is not null ? string.Empty : field;
-        private set => Set(ref field, value);
-    } = "Eine Mail auswählen, um sie anzuzeigen.";
 
     public string StatusLine
     {
@@ -297,7 +215,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         if (string.IsNullOrWhiteSpace(directory))
         {
             ShowBanner(StatusKind.Warning, "Noch kein Archivordner gewählt", "Bitte über das Ordnersymbol in der Titelleiste festlegen, wo die Mails gespeichert werden, zum Beispiel auf einem NAS.");
-            await SearchAsync();
+            await ReloadAsync();
             return;
         }
 
@@ -318,18 +236,21 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         await ReloadAsync();
     }
 
+    /// <summary>Accounts that <see cref="ArchiveAsync"/> works on: the selected one or all.</summary>
+    public IReadOnlyList<MailAccount> AccountsToArchive => SelectedAccount?.Account is { } single ? [single] : _accounts;
+
     /// <summary>Archives the selected account or all accounts, one after the other.</summary>
-    public async Task ArchiveAsync()
+    public async Task ArchiveAsync(ArchiveRequest request)
     {
         if (Archive is not { } archive || !CanArchive)
         {
             return;
         }
 
-        MailAccount[] accounts = SelectedAccount?.Account is { } single ? [single] : [.. _accounts];
-        await RunAsync("Mails werden archiviert", async cancellation =>
+        MailAccount[] accounts = [.. AccountsToArchive];
+        await RunAsync(request.DeleteOnServer ? "Mails werden ins Archiv verschoben" : "Mails werden ins Archiv kopiert", async cancellation =>
         {
-            int added = 0, failed = 0;
+            int added = 0, failed = 0, deleted = 0, folders = 0;
             long bytes = 0;
             var problems = new List<string>();
             for (int i = 0; i < accounts.Length; i++)
@@ -337,18 +258,20 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
                 MailAccount account = accounts[i];
                 string prefix = accounts.Length == 1 ? account.Name : $"{account.Name} ({i + 1} von {accounts.Length})";
                 var progress = new Progress<ArchiveProgress>(p => ShowProgress(
-                    $"{prefix} – Ordner {p.FolderNumber} von {p.FolderCount}: {p.Folder}" + (p.Total > 0 ? $" – {p.Done:N0} von {p.Total:N0} neuen Mails" : string.Empty), p.Done, p.Total));
+                    $"{prefix} – Ordner {p.FolderNumber} von {p.FolderCount}: {p.Folder}" + (p.Total == 0 ? string.Empty : p.Deleting ? $" – {p.Done:N0} von {p.Total:N0} Mails geprüft und vom Server gelöscht" : $" – {p.Done:N0} von {p.Total:N0} neuen Mails"), p.Done, p.Total));
                 string text;
                 bool ok = false;
                 try
                 {
                     // One account that fails never stops the others.
                     string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
-                    ArchiveRunResult result = await runner.RunAsync(archive, account, password, progress, cancellation);
+                    ArchiveRunResult result = await runner.RunAsync(archive, account, password, request, progress, cancellation);
+                    deleted += result.Deleted;
+                    folders += result.FoldersDeleted;
                     added += result.Added;
                     bytes += result.Bytes;
                     ok = result.IsComplete;
-                    text = result.Added == 0 && ok ? "keine neuen Mails" : $"{Format.Mails(result.Added)} neu" + (ok ? string.Empty : ", unvollständig");
+                    text = (result.Added == 0 && ok ? "keine neuen Mails" : $"{Format.Mails(result.Added)} neu") + (result.Deleted > 0 ? $", {result.Deleted:N0} vom Server gelöscht" : string.Empty) + (ok ? string.Empty : ", unvollständig");
                     problems.AddRange(result.Problems.Select(p => $"{account.Name}: {p}"));
                 }
                 catch (Exception ex) when (ex is MailException or Win32Exception)
@@ -364,9 +287,69 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
 
             return () => ShowBanner(problems.Count == 0 ? StatusKind.Ok : StatusKind.Warning,
                 (added == 0 ? "Keine neuen Mails" : $"{Format.Mails(added)} archiviert ({Format.Size(bytes)})") + (failed == 0 ? string.Empty : $" – {failed} von {accounts.Length} Konten mit Problemen"),
-                problems.Count == 0 ? "Alle ausgewählten Mails des Servers sind im Archiv." : string.Join(Environment.NewLine, problems));
+                (!request.DeleteOnServer ? "Auf dem Server wurde nichts geändert."
+                    : $"{Format.Mails(deleted)} nach Prüfung der vollständigen Kopie vom Server gelöscht" + (folders > 0 ? $", dazu {folders:N0} leere Ordner." : "; die Ordner blieben stehen."))
+                + string.Concat(problems.Select(p => Environment.NewLine + p)));
         });
+        ForgetServer(accounts);
         await ReloadAsync();
+    }
+
+    /// <summary>Permanently deletes the selected mails on the server.</summary>
+    public async Task DeleteOnServerAsync(IReadOnlyList<MailSelection> selection, bool deleteFolders)
+    {
+        if (SelectedAccount?.Account is not { } account)
+        {
+            return;
+        }
+
+        await RunAsync("Mails werden endgültig gelöscht", async cancellation =>
+        {
+            string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
+            var progress = new Progress<ArchiveProgress>(p => ShowProgress($"Ordner {p.FolderNumber} von {p.FolderCount}: {p.Folder} – {p.Done:N0} von {p.Total:N0} Mails", p.Done, p.Total));
+            DeletionResult result = await deletion.DeletePermanentlyAsync(account, password, selection, deleteFolders, progress, cancellation);
+            return () => ShowBanner(result.Problems.Count > 0 || result.Cancelled ? StatusKind.Warning : StatusKind.Ok,
+                $"{Format.Mails(result.Deleted)} vom Server gelöscht" + (result.FoldersDeleted > 0 ? $", {result.FoldersDeleted:N0} leere Ordner gelöscht" : string.Empty) + (result.Cancelled ? " – abgebrochen" : string.Empty),
+                string.Join(Environment.NewLine, result.Problems));
+        });
+        ForgetServer([account]);
+        await ReloadAsync();
+    }
+
+    /// <summary>Permanently deletes the selected mails from the archive.</summary>
+    public async Task DeleteFromArchiveAsync(IReadOnlyList<long> messages)
+    {
+        if (Archive is not { } archive)
+        {
+            return;
+        }
+
+        await RunAsync("Mails werden aus dem Archiv gelöscht", cancellation =>
+        {
+            int deleted = maintenance.Delete(archive, messages, MaintenanceProgress(), cancellation);
+            return Task.FromResult<Action>(() => ShowBanner(StatusKind.Ok, $"{Format.Mails(deleted)} aus dem Archiv gelöscht", string.Empty));
+        });
+        ForgetServer(_accounts);
+        await ReloadAsync();
+    }
+
+    /// <summary>Shows the server again as it is now, after a clean-up or a move.</summary>
+    public async Task RefreshServerAsync()
+    {
+        if (SelectedAccount?.Account is { } account)
+        {
+            Browser.Forget(account.Id);
+        }
+
+        await ShowAccountAsync();
+    }
+
+    private void ForgetServer(IEnumerable<MailAccount> accounts)
+    {
+        foreach (MailAccount account in accounts)
+        {
+            Browser.Forget(account.Id);
+        }
     }
 
     public async Task VerifyAsync()
@@ -456,7 +439,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         catch (OperationCanceledException)
         {
             IsBusy = false;
-            ShowBanner(StatusKind.Neutral, "Abgebrochen", "Bereits archivierte Mails bleiben erhalten; der nächste Lauf macht dort weiter.");
+            ShowBanner(StatusKind.Neutral, "Abgebrochen", "Was bis dahin archiviert oder gelöscht wurde, bleibt so. Der nächste Lauf macht dort weiter.");
         }
         catch (Exception ex) when (ex is ArchiveException or MailException or IOException or UnauthorizedAccessException or SqliteException or Win32Exception)
         {
@@ -498,7 +481,15 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             return false;
         }
 
+        // Server, password or folders may be different now.
+        Browser.Forget(account.Id);
+        bool same = SelectedAccount?.Identity == account.Identity;
         RefreshAccounts(account.Identity);
+        if (same)
+        {
+            _ = ShowAccountAsync();
+        }
+
         return true;
     }
 
@@ -569,6 +560,8 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             .Concat(_archivedAccounts.Where(a => !configured.Contains(a.Identity)).Select(AccountItem.For))
             .Where(a => filter.Length == 0 || a.Matches(filter) || a.Identity == select);
 
+        // The list is also filled as a part of ReloadAsync, which shows the account itself.
+        bool outer = _refreshing;
         _refreshing = true;
         AccountItems.Clear();
         AccountItems.Add(AccountItem.All(_accounts.Count));
@@ -578,17 +571,14 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         }
 
         SelectedAccount = AccountItems.FirstOrDefault(a => a.Identity == wanted) ?? AccountItems[0];
-        _refreshing = false;
-        if (SelectedAccount.Identity != previous)
+        _refreshing = outer;
+        if (!outer && SelectedAccount.Identity != previous)
         {
-            RefreshFolders();
-            _ = SearchAsync();
+            _ = ShowAccountAsync();
         }
     }
 
     #endregion
-
-    #region Search
 
     /// <summary>Shows the current content of the archive after an operation.</summary>
     private async Task ReloadAsync()
@@ -599,7 +589,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             {
                 (ArchiveTotals totals, List<ArchivedAccount> accounts) = await Task.Run(() => (archive.Index.GetTotals(), archive.Layout.GetAccounts().Select(a => a.Account).ToList()));
                 _archivedAccounts = accounts;
-                StatusLine = $"{archive.Layout.Root} – {Format.Mails(totals.Messages)}, {Format.Size(totals.Bytes)}";
+                StatusLine = $"Archiv: {archive.Layout.Root} – {Format.Mails(totals.Messages)}, {Format.Size(totals.Bytes)}";
             }
             catch (Exception ex) when (ex is ArchiveException or IOException or UnauthorizedAccessException or SqliteException)
             {
@@ -613,97 +603,25 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             _archivedAccounts = [];
         }
 
-        RefreshAccounts();
-        RefreshFolders();
-        await SearchAsync();
-    }
-
-    private void RefreshFolders()
-    {
-        long? previous = SelectedFolder?.Id;
         _refreshing = true;
-        Folders.Clear();
-        Folders.Add(new FolderOption(null, "Alle Ordner"));
-        if (Archive is { } archive && SelectedAccount?.Identity is { } identity)
-        {
-            foreach (IndexedFolder folder in archive.Index.GetFolders().Where(f => f.AccountIdentity == identity))
-            {
-                Folders.Add(new FolderOption(folder.Id, folder.FullName));
-            }
-        }
-
-        SelectedFolder = Folders.FirstOrDefault(f => f.Id == previous) ?? Folders[0];
+        RefreshAccounts();
         _refreshing = false;
+        await ShowAccountAsync();
     }
 
-    private async Task SearchAsync(bool delay = false)
+    private Task ShowAccountAsync()
     {
-        int number = ++_searchNumber;
-        if (delay)
+        var names = new Dictionary<string, string>();
+        foreach (ArchivedAccount archived in _archivedAccounts)
         {
-            await Task.Delay(250);
+            names[archived.Identity] = archived.Name;
         }
 
-        // Only the latest search counts while the user types.
-        if (number != _searchNumber)
+        foreach (MailAccount account in _accounts)
         {
-            return;
+            names[account.Identity] = account.Name;
         }
 
-        if (Archive is not { } archive)
-        {
-            Messages = [];
-            ResultText = string.Empty;
-            return;
-        }
-
-        var request = new SearchRequest(SearchText, SelectedAccount?.Identity, SelectedFolder?.Id, OnlyWithAttachments);
-        try
-        {
-            SearchResult result = await Task.Run(() => archive.Index.Search(request));
-            if (number != _searchNumber)
-            {
-                return;
-            }
-
-            long? selected = SelectedMessage?.Message.Id;
-            Messages = [.. result.Messages.Select(m => new MessageItem(m))];
-            SelectedMessage = Messages.FirstOrDefault(m => m.Message.Id == selected);
-            ResultText = result.TotalCount > result.Messages.Count ? $"{Format.Mails(result.TotalCount)}, die neuesten {result.Messages.Count} werden angezeigt" : Format.Mails(result.TotalCount);
-        }
-        catch (SqliteException ex)
-        {
-            logger.LogError(ex, "The search failed.");
-            ResultText = "Die Suche ist fehlgeschlagen.";
-        }
+        return Browser.ShowAsync(SelectedAccount, Archive, names);
     }
-
-    private async Task LoadContentAsync(MessageItem? item)
-    {
-        Content = null;
-        ContentHint = "Eine Mail auswählen, um sie anzuzeigen.";
-        if (item is null || Archive is not { } archive)
-        {
-            return;
-        }
-
-        try
-        {
-            MessageContent content = await Task.Run(() => MessageContent.Read(archive.Layout.FullPath(item.Message.Path)));
-            if (ReferenceEquals(item, SelectedMessage))
-            {
-                Content = content;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogError(ex, "A message file could not be read.");
-            if (ReferenceEquals(item, SelectedMessage))
-            {
-                ContentHint = "Die Datei dieser Mail kann nicht gelesen werden. Ist der Archivordner erreichbar?";
-            }
-        }
-    }
-
-    #endregion
 }

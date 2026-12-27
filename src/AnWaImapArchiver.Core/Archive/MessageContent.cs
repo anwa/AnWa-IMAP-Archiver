@@ -47,12 +47,37 @@ public sealed record MessageContent(
         return Read(stream);
     }
 
-    /// <summary>Writes the decoded content of an attachment to a file.</summary>
-    public static void SaveAttachment(string messagePath, int index, string targetPath)
+    /// <summary>
+    /// Writes the decoded content of an attachment to a file and marks it as coming from the internet, so that Windows
+    /// and Office treat it with care.
+    /// </summary>
+    public static void SaveAttachment(byte[] raw, int index, string targetPath)
     {
-        using MimeMessage message = MimeMessage.Load(messagePath);
+        using MimeMessage message = MimeMessage.Load(new MemoryStream(raw));
         MimeEntity entity = AttachmentsOf(message).ElementAt(index);
-        using FileStream target = File.Create(targetPath);
+        using (FileStream target = File.Create(targetPath))
+        {
+            Write(entity, target);
+        }
+
+        MarkAsDownloaded(targetPath);
+    }
+
+    /// <summary>Writes the mark of the web; file systems without alternate streams have none.</summary>
+    public static void MarkAsDownloaded(string path)
+    {
+        try
+        {
+            File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            // Not available, for example on some network drives.
+        }
+    }
+
+    private static void Write(MimeEntity entity, Stream target)
+    {
         switch (entity)
         {
             case MessagePart { Message: { } inner }:
@@ -141,8 +166,12 @@ public sealed record MessageContent(
         : message.HtmlBody is { } html ? HtmlToText(html)
         : string.Empty;
 
-    private static IEnumerable<MimeEntity> AttachmentsOf(MimeMessage message) =>
-        message.BodyParts.Where(p => p.IsAttachment || p is MessagePart || (p is MimePart { FileName.Length: > 0 } && p is not TextPart));
+    internal static IEnumerable<MimeEntity> AttachmentsOf(MimeMessage message) =>
+        message.BodyParts.Where(p => p.IsAttachment || p is MessagePart || (p is MimePart { FileName.Length: > 0 } && p is not TextPart && !IsShownInline(p, message.HtmlBody)));
+
+    /// <summary>Images that the HTML text shows, such as logos in a signature, are not listed as attachments.</summary>
+    private static bool IsShownInline(MimeEntity entity, string? html) =>
+        entity.ContentId is { Length: > 0 } id && html?.Contains("cid:" + id, StringComparison.OrdinalIgnoreCase) == true;
 
     private static string NameOf(MimeEntity entity, int index) => entity switch
     {

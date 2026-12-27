@@ -73,7 +73,7 @@ public sealed class IndexAndNameTests : IDisposable
         string target = Path.Combine(_test.Root, "a.bin");
 
         MessageAttachment attachment = Assert.Single(MessageContent.Read(file).Attachments);
-        MessageContent.SaveAttachment(file, attachment.Index, target);
+        MessageContent.SaveAttachment(File.ReadAllBytes(file), attachment.Index, target);
 
         Assert.Equal("a.bin", attachment.FileName);
         Assert.Equal("Inhalt des Anhangs", Encoding.UTF8.GetString(await File.ReadAllBytesAsync(target, TestContext.Current.CancellationToken)));

@@ -35,7 +35,7 @@ public partial class MainWindow : ChromeWindow
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
-        ServerCleanup cleanup, IConfiguration configuration, ILogger<MainWindow> logger)
+        ServerCleanup cleanup, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
     {
         _model = model;
         _settings = settings;
@@ -48,9 +48,22 @@ public partial class MainWindow : ChromeWindow
         InitializeComponent();
         DataContext = model;
         Subtitle = $"v{AppVersion.Current}";
-        PaneLayout.Attach(this, settings, "Main", AccountsColumn, MessagesColumn, ContentColumn);
+        PaneLayout.Attach(this, settings, "Browser", AccountsColumn, FoldersColumn, MessagesColumn, ContentColumn);
+        model.Browser.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(BrowserViewModel.SelectedFolder))
+            {
+                UpdateColumns();
+            }
+        };
+        MailPane.Initialize(model.Browser, userData, attachments, logger);
         theme.EffectiveThemeChanged += OnEffectiveThemeChanged;
-        Closed += (_, _) => theme.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+        Closed += (_, _) =>
+        {
+            theme.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+            _ = model.Browser.CloseAsync();
+            attachments.Clear();
+        };
         UpdateThemeButton();
         Loaded += async (_, _) => await _model.InitializeAsync();
     }
@@ -91,7 +104,18 @@ public partial class MainWindow : ChromeWindow
         }
     }
 
-    private async void OnArchiveClick(object sender, RoutedEventArgs e) => await _model.ArchiveAsync();
+    /// <summary>Archives all folders of the selected account or of all accounts.</summary>
+    private async void OnArchiveClick(object sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<MailAccount> accounts = _model.AccountsToArchive;
+        string scope = (accounts.Count == 1 ? $"Alle Mails des Kontos „{accounts[0].Name}“" : $"Alle Mails von {accounts.Count:N0} Konten")
+            + " in den Ordnern, die für das Archiv eingestellt sind";
+        var window = ServerActionWindow.ForArchiving(this, scope);
+        if (window.ShowDialog() == true)
+        {
+            await _model.ArchiveAsync(new ArchiveRequest(null, window.DeleteOnServer, window.DeleteEmptyFolders));
+        }
+    }
 
     private async void OnVerifyClick(object sender, RoutedEventArgs e) => await _model.VerifyAsync();
 
@@ -99,7 +123,7 @@ public partial class MainWindow : ChromeWindow
 
     private void OnHideBannerClick(object sender, RoutedEventArgs e) => _model.HideBanner();
 
-    private void OnCleanUpClick(object sender, RoutedEventArgs e)
+    private async void OnCleanUpClick(object sender, RoutedEventArgs e)
     {
         if (_model.Archive is not { } archive || _model.SelectedAccount?.Account is not { } account)
         {
@@ -113,6 +137,7 @@ public partial class MainWindow : ChromeWindow
         }
 
         new CleanupWindow(_cleanup, archive, account, password, _logger) { Owner = this }.ShowDialog();
+        await _model.RefreshServerAsync();
     }
 
     #endregion
@@ -156,86 +181,120 @@ public partial class MainWindow : ChromeWindow
 
     #region Mail
 
-    private void OnMessageDoubleClick(object sender, MouseButtonEventArgs e)
+    private void OnMailGridSizeChanged(object sender, SizeChangedEventArgs e) => UpdateColumns();
+
+    /// <summary>The folder is only shown in a list of all folders, and the recipients where there is room for them.</summary>
+    private void UpdateColumns()
     {
-        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(MessageList, source) is not null)
+        bool all = _model.Browser.SelectedFolder is { IsAll: true };
+        FolderColumn.Visibility = all ? Visibility.Visible : Visibility.Collapsed;
+        RecipientsColumn.Visibility = MailGrid.ActualWidth >= (all ? 860 : 740) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnMailDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(MailGrid, source) is DataGridRow && _model.Browser.IsServer == false)
         {
-            OpenMessage();
+            MailPane.OpenMessage();
         }
     }
 
-    private void OnOpenMessageClick(object sender, RoutedEventArgs e) => OpenMessage();
-
-    private void OpenMessage()
+    /// <summary>The space key selects or deselects the highlighted mails.</summary>
+    private void OnMailKeyDown(object sender, KeyEventArgs e)
     {
-        if (SelectedFile() is { } path)
+        if (e.Key == Key.Space && MailGrid.SelectedItems.Count > 0)
         {
-            Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            MailRow[] rows = [.. MailGrid.SelectedItems.Cast<MailRow>()];
+            _model.Browser.SelectRows(rows, !rows.All(r => r.IsChecked));
+            e.Handled = true;
         }
     }
 
-    private void OnShowFileClick(object sender, RoutedEventArgs e)
+    private async void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
-        if (SelectedFile() is { } path)
+        if (e.Key == Key.Enter && _model.Browser.IsServer)
         {
-            Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""));
+            e.Handled = true;
+            await _model.Browser.SearchServerAsync();
         }
     }
 
-    private void OnSaveAttachmentClick(object sender, RoutedEventArgs e)
+    private async void OnSearchServerClick(object sender, RoutedEventArgs e) => await _model.Browser.SearchServerAsync();
+
+    // The buttons are also checked by the binding, for example for an account that only exists in the archive; that must
+    // not change what the user has chosen.
+    private void OnShowServerChecked(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: MessageAttachment attachment } || SelectedFile() is not { } path)
+        if (_model.Browser is { IsServer: false, CanShowServer: true })
+        {
+            _model.Browser.ShowServer = true;
+        }
+    }
+
+    private void OnShowArchiveChecked(object sender, RoutedEventArgs e)
+    {
+        if (_model.Browser.IsServer)
+        {
+            _model.Browser.ShowArchive = true;
+        }
+    }
+
+    private void OnClearFiltersClick(object sender, RoutedEventArgs e) => _model.Browser.ClearFilters();
+
+    private async void OnReloadClick(object sender, RoutedEventArgs e) => await _model.Browser.ReloadAsync();
+
+    private void OnStopLoadingClick(object sender, RoutedEventArgs e) => _model.Browser.StopLoading();
+
+    private void OnClearSelectionClick(object sender, RoutedEventArgs e) => _model.Browser.ClearSelection();
+
+    private async void OnArchiveSelectionClick(object sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<MailSelection> selection = _model.Browser.GetServerSelection();
+        (int mails, long size, _, int folders) = _model.Browser.GetSelectionTotals();
+        if (selection.Count == 0)
         {
             return;
         }
 
-        string name = string.Join('_', attachment.FileName.Split(Path.GetInvalidFileNameChars()));
-        var dialog = new SaveFileDialog { Title = "Anhang speichern", FileName = name, Filter = "Alle Dateien|*.*" };
-        if (dialog.ShowDialog(this) != true)
+        var window = ServerActionWindow.ForArchiving(this, $"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}");
+        if (window.ShowDialog() == true)
+        {
+            await _model.ArchiveAsync(new ArchiveRequest(selection, window.DeleteOnServer, window.DeleteEmptyFolders));
+        }
+    }
+
+    private async void OnDeleteSelectionClick(object sender, RoutedEventArgs e)
+    {
+        (int mails, long size, int notArchived, int folders) = _model.Browser.GetSelectionTotals();
+        if (!_model.Browser.IsServer)
+        {
+            IReadOnlyList<long> messages = _model.Browser.GetArchiveSelection();
+            if (messages.Count > 0 && MessageDialog.Confirm(this,
+                $"{Format.Mails(mails)} ({Format.Size(size)}) endgültig aus dem Archiv löschen? Das kann nicht rückgängig gemacht werden. Mails, die nicht mehr auf dem Server liegen, sind danach verloren.",
+                "Aus dem Archiv löschen", "Endgültig löschen", "Abbrechen", StatusKind.Warning))
+            {
+                await _model.DeleteFromArchiveAsync(messages);
+            }
+
+            return;
+        }
+
+        IReadOnlyList<MailSelection> selection = _model.Browser.GetServerSelection();
+        if (selection.Count == 0)
         {
             return;
         }
 
-        try
+        string scope = $"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}"
+            + (notArchived > 0 ? $"\nAchtung: {Format.Mails(notArchived)} davon {(notArchived == 1 ? "ist" : "sind")} nicht im Archiv und danach verloren." : string.Empty);
+        var window = ServerActionWindow.ForDeletion(this, scope);
+        if (window.ShowDialog() == true)
         {
-            MessageContent.SaveAttachment(path, attachment.Index, dialog.FileName);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogError(ex, "An attachment could not be saved.");
-            MessageDialog.Show(this, ex.Message, "Anhang speichern", StatusKind.Error);
+            await _model.DeleteOnServerAsync(selection, window.DeleteEmptyFolders);
         }
     }
 
-    private string? SelectedFile()
-    {
-        if (_model.Archive is not { } archive || _model.SelectedMessage is not { } item)
-        {
-            return null;
-        }
-
-        string path = archive.Layout.FullPath(item.Message.Path);
-        if (File.Exists(path))
-        {
-            return path;
-        }
-
-        MessageDialog.Show(this, "Die Datei dieser Mail ist nicht erreichbar.", AppInfo.Product, StatusKind.Error);
-        return null;
-    }
-
-    private void Start(ProcessStartInfo info)
-    {
-        try
-        {
-            using Process? process = Process.Start(info);
-        }
-        catch (Win32Exception ex)
-        {
-            _logger.LogError(ex, "A file could not be opened.");
-            MessageDialog.Show(this, "Die Datei konnte nicht geöffnet werden. Ist ein Programm für EML-Dateien eingerichtet?", AppInfo.Product, StatusKind.Error);
-        }
-    }
+    private static string FolderCount(int count) => count == 1 ? "1 Ordner" : $"{count:N0} Ordnern";
 
     #endregion
 

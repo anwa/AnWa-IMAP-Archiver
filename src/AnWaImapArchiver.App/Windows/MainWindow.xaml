@@ -4,12 +4,12 @@
                  xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                  xmlns:aw="https://anwa-soft.de/design/wpf"
                  xmlns:vm="clr-namespace:AnWaImapArchiver.ViewModels"
-                 xmlns:archive="clr-namespace:AnWaImapArchiver.Core.Archive;assembly=AnWaImapArchiver.Core"
+                 xmlns:controls="clr-namespace:AnWaImapArchiver.Controls"
                  Style="{StaticResource AppWindow}"
                  Title="AnWa-IMAP-Archiver"
-                 Width="1440"
+                 Width="1600"
                  Height="900"
-                 MinWidth="1100"
+                 MinWidth="1200"
                  MinHeight="640"
                  WindowStartupLocation="CenterScreen">
 
@@ -102,18 +102,24 @@
         </Border>
 
         <Grid Margin="24,20,24,8">
-            <!-- Accounts | mails | mail; the splitters change the widths, which are saved. -->
+            <!-- Accounts | folders | mails | mail; the splitters change the widths, which are saved. -->
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="AccountsColumn" Width="320*" MinWidth="260" />
+                <ColumnDefinition x:Name="AccountsColumn" Width="250*" MinWidth="200" />
                 <ColumnDefinition Width="16" />
-                <ColumnDefinition x:Name="MessagesColumn" Width="500*" MinWidth="340" />
+                <ColumnDefinition x:Name="FoldersColumn" Width="290*" MinWidth="220" />
                 <ColumnDefinition Width="16" />
-                <ColumnDefinition x:Name="ContentColumn" Width="560*" MinWidth="340" />
+                <ColumnDefinition x:Name="MessagesColumn" Width="640*" MinWidth="420" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition x:Name="ContentColumn" Width="440*" MinWidth="300" />
             </Grid.ColumnDefinitions>
             <GridSplitter Grid.Column="1" Width="16" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                           ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" Cursor="SizeWE" Focusable="False"
                           ToolTip="Breite ziehen" />
             <GridSplitter Grid.Column="3" Width="16" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
+                          ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" Cursor="SizeWE" Focusable="False"
+                          ToolTip="Breite ziehen" />
+
+            <GridSplitter Grid.Column="5" Width="16" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                           ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" Cursor="SizeWE" Focusable="False"
                           ToolTip="Breite ziehen" />
 
@@ -130,7 +136,7 @@
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                             <Button Click="OnArchiveClick"
                                     IsEnabled="{Binding CanArchive}"
-                                    ToolTip="Neue Mails vom Server ins Archiv kopieren; auf dem Server ändert sich nichts">
+                                    ToolTip="Alle Mails ins Archiv verschieben oder kopieren; vorher wird gefragt">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="InboxArrowDown" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding ArchiveButtonText}" VerticalAlignment="Center" />
@@ -190,54 +196,46 @@
                 </materialDesign:Card>
             </DockPanel>
 
-            <!-- Search and mails -->
+            <!-- Folders on the server or in the archive -->
             <DockPanel Grid.Column="2">
-                <TextBlock DockPanel.Dock="Top" Text="ARCHIVIERTE MAILS" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
+                <TextBlock DockPanel.Dock="Top" Text="ORDNER" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
                 <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
-                    <DockPanel>
-                        <TextBox x:Name="SearchBox"
-                                 DockPanel.Dock="Top"
-                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                 materialDesign:HintAssist.Hint="Suchen in Betreff, Absender, Empfänger, Text und Anhangsnamen"
-                                 materialDesign:TextFieldAssist.HasClearButton="True"
-                                 Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
-                        <DockPanel DockPanel.Dock="Top" Margin="0,8,0,0">
-                            <CheckBox DockPanel.Dock="Right" Content="Mit Anhang" IsChecked="{Binding OnlyWithAttachments}" VerticalAlignment="Center" Margin="16,0,0,0" />
-                            <ComboBox ItemsSource="{Binding Folders}"
-                                      SelectedItem="{Binding SelectedFolder}"
-                                      DisplayMemberPath="Name"
-                                      materialDesign:HintAssist.Hint="Ordner"
-                                      Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
+                    <DockPanel DataContext="{Binding Browser}">
+                        <UniformGrid DockPanel.Dock="Top" Rows="1">
+                            <RadioButton Style="{StaticResource MaterialDesignTabRadioButton}" Content="Server" IsChecked="{Binding IsServer, Mode=OneWay}"
+                                         Checked="OnShowServerChecked" IsEnabled="{Binding CanShowServer}" ToolTip="Postfach auf dem Server" />
+                            <RadioButton Style="{StaticResource MaterialDesignTabRadioButton}" Content="Archiv" IsChecked="{Binding ShowArchive, Mode=OneWay}"
+                                         Checked="OnShowArchiveChecked" ToolTip="Archivierte Mails" />
+                        </UniformGrid>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Click="OnReloadClick"
+                                    ToolTip="Ordner und Mails neu laden" AutomationProperties.Name="Neu laden">
+                                <materialDesign:PackIcon Kind="Refresh" Width="20" Height="20" />
+                            </Button>
+                            <CheckBox Content="Größte zuerst" IsChecked="{Binding SortFoldersBySize}" VerticalAlignment="Center" />
                         </DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding ResultText}" Style="{StaticResource AnWaSoft.Text.Muted}" Margin="0,10,0,4" />
-                        <ListBox x:Name="MessageList"
-                                 ItemsSource="{Binding Messages}"
-                                 SelectedItem="{Binding SelectedMessage}"
-                                 Margin="-8,0"
+                        <ListBox x:Name="FolderList"
+                                 ItemsSource="{Binding Folders}"
+                                 SelectedItem="{Binding SelectedFolder}"
+                                 Margin="-8,8,-8,0"
                                  HorizontalContentAlignment="Stretch"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 VirtualizingPanel.IsVirtualizing="True"
-                                 VirtualizingPanel.VirtualizationMode="Recycling"
-                                 MouseDoubleClick="OnMessageDoubleClick"
-                                 AutomationProperties.Name="Mails">
+                                 AutomationProperties.Name="Ordner">
                             <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:MessageItem}">
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DateText}" Style="{StaticResource AnWaSoft.Text.Muted}"
-                                                       FontSize="{StaticResource AnWaSoft.FontSize.Caption}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                                            <materialDesign:PackIcon DockPanel.Dock="Right" Kind="Paperclip" Width="16" Height="16" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                                     ToolTip="Mit Anhang"
-                                                                     Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVisibility}}" />
-                                            <TextBlock Text="{Binding Subject}" Style="{StaticResource AnWaSoft.Text.Value}" TextTrimming="CharacterEllipsis" />
+                                <DataTemplate DataType="{x:Type vm:FolderItem}">
+                                    <DockPanel ToolTip="{Binding Hint}">
+                                        <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanCheck}" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{Binding Name, StringFormat='{}{0} auswählen'}" />
+                                        <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CountText}" HorizontalAlignment="Right" FontSize="{StaticResource AnWaSoft.FontSize.Caption}" />
+                                            <TextBlock Text="{Binding SizeText}" HorizontalAlignment="Right" Style="{StaticResource AnWaSoft.Text.Muted}"
+                                                       FontSize="{StaticResource AnWaSoft.FontSize.Caption}" />
+                                        </StackPanel>
+                                        <DockPanel Margin="{Binding Indent}">
+                                            <materialDesign:PackIcon Kind="{Binding Icon}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding FolderName}" Style="{StaticResource AnWaSoft.Text.Muted}" TextWrapping="NoWrap"
-                                                       TextTrimming="CharacterEllipsis" MaxWidth="160" FontSize="{StaticResource AnWaSoft.FontSize.Caption}" Margin="12,0,0,0" />
-                                            <TextBlock Text="{Binding Sender}" Style="{StaticResource AnWaSoft.Text.Muted}" TextWrapping="NoWrap"
-                                                       FontSize="{StaticResource AnWaSoft.FontSize.Caption}" TextTrimming="CharacterEllipsis" />
-                                        </DockPanel>
-                                    </StackPanel>
+                                    </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -245,81 +243,149 @@
                 </materialDesign:Card>
             </DockPanel>
 
-            <!-- Selected mail -->
+            <!-- Search, filters and mails -->
             <DockPanel Grid.Column="4">
+                <TextBlock DockPanel.Dock="Top" Text="MAILS" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
+                <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
+                    <DockPanel DataContext="{Binding Browser}">
+                        <DockPanel DockPanel.Dock="Top">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Volltext" Margin="12,0,0,0" VerticalAlignment="Center"
+                                    Click="OnSearchServerClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Der Server durchsucht auch den Text der Mails (Eingabetaste)" />
+                            <TextBox x:Name="SearchBox"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnSearchKeyDown"
+                                     materialDesign:TextFieldAssist.HasClearButton="True">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox" BasedOn="{StaticResource MaterialDesignFloatingHintTextBox}">
+                                        <Setter Property="materialDesign:HintAssist.Hint" Value="Volltextsuche im Archiv, auch in Anhangsnamen" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsServer}" Value="True">
+                                                <Setter Property="materialDesign:HintAssist.Hint" Value="Suchen in Betreff, Absender und Empfänger" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                        </DockPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                            <ComboBox ItemsSource="{Binding SizeOptions}" SelectedItem="{Binding MinimumSize}" DisplayMemberPath="Name" Width="120" Margin="0,0,16,0"
+                                      materialDesign:HintAssist.Hint="Größe" Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
+                            <DatePicker SelectedDate="{Binding From}" Width="120" Margin="0,0,16,0" materialDesign:HintAssist.Hint="Von"
+                                        Style="{StaticResource MaterialDesignFloatingHintDatePicker}" />
+                            <DatePicker SelectedDate="{Binding To}" Width="120" Margin="0,0,16,0" materialDesign:HintAssist.Hint="Bis"
+                                        Style="{StaticResource MaterialDesignFloatingHintDatePicker}" />
+                            <CheckBox Content="Mit Anhang" IsChecked="{Binding OnlyWithAttachments}" VerticalAlignment="Center" Margin="0,8,16,0" />
+                            <CheckBox Content="Ungelesen" IsChecked="{Binding OnlyUnread}" VerticalAlignment="Center" Margin="0,8,16,0"
+                                      Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                            <CheckBox Content="Nicht archiviert" IsChecked="{Binding OnlyNotArchived}" VerticalAlignment="Center" Margin="0,8,16,0"
+                                      Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Margin="0,8,0,0" Click="OnClearFiltersClick"
+                                    ToolTip="Suche und Filter zurücksetzen" AutomationProperties.Name="Filter zurücksetzen">
+                                <materialDesign:PackIcon Kind="FilterOffOutline" Width="18" Height="18" />
+                            </Button>
+                        </WrapPanel>
+
+                        <Border DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding SelectionText}" Style="{StaticResource AnWaSoft.Text.Value}" Margin="0,0,0,8" />
+                                <WrapPanel IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=aw:ChromeWindow}}">
+                                    <Button Margin="0,0,8,0" Click="OnArchiveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Archivieren…"
+                                            Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTip="Ausgewählte Mails ins Archiv verschieben" />
+                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnDeleteSelectionClick" IsEnabled="{Binding HasSelection}"
+                                            Content="Endgültig löschen…" ToolTip="Ausgewählte Mails nach einer Rückfrage löschen" />
+                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Click="OnClearSelectionClick" IsEnabled="{Binding HasSelection}" Content="Auswahl aufheben" />
+                                </WrapPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <DockPanel DockPanel.Dock="Top" Margin="8,10,0,4">
+                            <CheckBox IsChecked="{Binding VisibleChecked}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                      ToolTip="Alle angezeigten Mails auswählen" AutomationProperties.Name="Alle angezeigten Mails auswählen" />
+                            <TextBlock Text="{Binding ResultText}" Style="{StaticResource AnWaSoft.Text.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="28" Content="Anhalten" Click="OnStopLoadingClick" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding LoadText}" TextTrimming="CharacterEllipsis" />
+                                <ProgressBar Height="4" Margin="0,4,0,0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" IsIndeterminate="{Binding ProgressUnknown}"
+                                             AutomationProperties.Name="Laden" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding LoadError}" TextWrapping="Wrap" Margin="0,0,0,8" Style="{StaticResource AnWaSoft.StatusText}"
+                                   aw:StatusAssist.Kind="Error" Visibility="{Binding HasLoadError, Converter={StaticResource BoolToVisibility}}" />
+
+                        <DataGrid x:Name="MailGrid"
+                                  ItemsSource="{Binding View}"
+                                  SelectedItem="{Binding Selected}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  HeadersVisibility="Column"
+                                  SelectionUnit="FullRow"
+                                  EnableRowVirtualization="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  materialDesign:DataGridAssist.CellPadding="6,6"
+                                  materialDesign:DataGridAssist.ColumnHeaderPadding="6,6"
+                                  SizeChanged="OnMailGridSizeChanged"
+                                  MouseDoubleClick="OnMailDoubleClick"
+                                  PreviewKeyDown="OnMailKeyDown"
+                                  AutomationProperties.Name="Mails">
+                            <DataGrid.Resources>
+                                <Style x:Key="MailText" TargetType="TextBlock">
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsUnread}" Value="True">
+                                            <Setter Property="FontWeight" Value="Bold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                                <Style x:Key="MailNumber" TargetType="TextBlock" BasedOn="{StaticResource MailText}">
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                </Style>
+                            </DataGrid.Resources>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="38" MinWidth="38" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate DataType="{x:Type vm:MailRow}">
+                                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" AutomationProperties.Name="Mail auswählen" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="" Width="58" MinWidth="58" SortMemberPath="HasAttachments">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate DataType="{x:Type vm:MailRow}">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <materialDesign:PackIcon Kind="Paperclip" Width="15" Height="15" ToolTip="Mit Anhang"
+                                                                         Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVisibility}}" />
+                                                <materialDesign:PackIcon Kind="FlagOutline" Width="15" Height="15" ToolTip="Markiert"
+                                                                         Visibility="{Binding IsFlagged, Converter={StaticResource BoolToVisibility}}" />
+                                                <materialDesign:PackIcon Kind="ArchiveCheckOutline" Width="15" Height="15" ToolTip="Im Archiv"
+                                                                         Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Betreff" Binding="{Binding Subject, Mode=OneWay}" Width="3*" MinWidth="90" ElementStyle="{StaticResource MailText}" />
+                                <DataGridTextColumn Header="Von" Binding="{Binding Sender, Mode=OneWay}" Width="2*" MinWidth="70" ElementStyle="{StaticResource MailText}" />
+                                <DataGridTextColumn Header="Datum" Binding="{Binding Date, Mode=OneWay, StringFormat=dd.MM.yy HH:mm}" SortMemberPath="Date" SortDirection="Descending"
+                                                    Width="116" MinWidth="116" ElementStyle="{StaticResource MailText}" />
+                                <DataGridTextColumn Header="Größe" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="Size" Width="76" MinWidth="76" ElementStyle="{StaticResource MailNumber}" />
+                                <DataGridTextColumn x:Name="RecipientsColumn" Header="An" Binding="{Binding Recipients, Mode=OneWay}" Width="2*" MinWidth="70" ElementStyle="{StaticResource MailText}" />
+                                <DataGridTextColumn x:Name="FolderColumn" Header="Ordner" Binding="{Binding FolderName, Mode=OneWay}" Width="1.5*" MinWidth="70" ElementStyle="{StaticResource MailText}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </materialDesign:Card>
+            </DockPanel>
+
+            <!-- Selected mail -->
+            <DockPanel Grid.Column="6">
                 <TextBlock DockPanel.Dock="Top" Text="MAIL" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
                 <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
-                    <Grid>
-                        <TextBlock Text="{Binding ContentHint}" Style="{StaticResource AnWaSoft.Text.Muted}" TextWrapping="Wrap" />
-                        <DockPanel Visibility="{Binding HasContent, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel DockPanel.Dock="Top">
-                                <TextBlock Text="{Binding SelectedMessage.Subject}" Style="{StaticResource AnWaSoft.Text.CardTitle}" TextWrapping="Wrap" />
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="Von" Style="{StaticResource AnWaSoft.Text.Muted}" Margin="0,0,16,2" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Content.Sender}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="1" Text="An" Style="{StaticResource AnWaSoft.Text.Muted}" Margin="0,0,16,2" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Content.Recipients}" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis" ToolTip="{Binding Content.Recipients}" />
-                                    <TextBlock Grid.Row="2" Text="Datum" Style="{StaticResource AnWaSoft.Text.Muted}" Margin="0,0,16,2" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedMessage.DateText}" />
-                                </Grid>
-                                <WrapPanel Margin="0,10,0,0">
-                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,8" Click="OnOpenMessageClick"
-                                            ToolTip="Original im Standard-Mailprogramm öffnen">
-                                        <StackPanel Orientation="Horizontal">
-                                            <materialDesign:PackIcon Kind="OpenInNew" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="Im Mailprogramm öffnen" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,0,8" Click="OnShowFileClick"
-                                            ToolTip="EML-Datei im Windows-Explorer zeigen">
-                                        <StackPanel Orientation="Horizontal">
-                                            <materialDesign:PackIcon Kind="FolderOutline" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="Datei zeigen" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                </WrapPanel>
-                                <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding Content.Attachments}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type archive:MessageAttachment}">
-                                                <Button Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="28" Margin="0,0,8,4"
-                                                        Click="OnSaveAttachmentClick" ToolTip="Anhang speichern">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <materialDesign:PackIcon Kind="Paperclip" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                                <Separator Margin="0,8" />
-                            </StackPanel>
-                            <TextBox Text="{Binding Content.Body, Mode=OneWay}"
-                                     IsReadOnly="True"
-                                     TextWrapping="Wrap"
-                                     Style="{x:Null}"
-                                     BorderThickness="0"
-                                     Background="Transparent"
-                                     Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-                                     VerticalScrollBarVisibility="Auto"
-                                     AutomationProperties.Name="Text der Mail" />
-                        </DockPanel>
-                    </Grid>
+                    <controls:MailView x:Name="MailPane" />
                 </materialDesign:Card>
             </DockPanel>
         </Grid>

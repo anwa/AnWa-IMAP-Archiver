@@ -20,6 +20,8 @@ public static class FolderSelection
         {
             "junk" or "junk-e-mail" or "junk e-mail" or "spam" or "spamverdacht" => FolderRole.Junk,
             "trash" or "papierkorb" or "gelöscht" or "gelöschte objekte" or "gelöschte elemente" or "deleted items" or "deleted messages" => FolderRole.Trash,
+            "drafts" or "entwürfe" or "entwurf" => FolderRole.Drafts,
+            "sent" or "sent items" or "sent messages" or "gesendet" or "gesendete objekte" or "gesendete elemente" => FolderRole.Sent,
             _ => FolderRole.None,
         };
     }

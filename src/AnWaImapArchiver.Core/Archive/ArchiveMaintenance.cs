@@ -49,6 +49,38 @@ public sealed class ArchiveMaintenance(ILogger<ArchiveMaintenance> logger)
         return new VerifyResult(messages.Count - missing.Count - changed.Count, [.. missing.Select(m => m.Path)], [.. changed.Select(m => m.Path)]);
     }
 
+    /// <summary>
+    /// Permanently deletes messages from the archive at the user's explicit request; returns the number of deleted
+    /// messages. A message whose file cannot be deleted stays in the index.
+    /// </summary>
+    public int Delete(MailArchive archive, IReadOnlyCollection<long> messageIds, IProgress<MaintenanceProgress>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(archive);
+        ArgumentNullException.ThrowIfNull(messageIds);
+        archive.Layout.EnsureAvailable();
+        int done = 0;
+        foreach (long id in messageIds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (archive.Index.Get(id) is { } message)
+            {
+                string path = archive.Layout.FullPath(message.Path);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                archive.Index.Remove(id);
+                done++;
+            }
+
+            progress?.Report(new MaintenanceProgress(done, messageIds.Count));
+        }
+
+        logger.LogInformation("Deleted {Count} messages from the archive.", done);
+        return done;
+    }
+
     /// <summary>Builds the index anew from the files of the archive.</summary>
     public async Task<RebuildResult> RebuildAsync(MailArchive archive, IProgress<MaintenanceProgress>? progress, CancellationToken cancellationToken)
     {

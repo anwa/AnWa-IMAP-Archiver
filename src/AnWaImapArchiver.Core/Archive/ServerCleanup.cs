@@ -17,14 +17,12 @@ public sealed record CleanupPlan(CleanupOptions Options, IReadOnlyList<CleanupCa
 public sealed record CleanupResult(int Deleted, int Skipped, bool Cancelled, string? Problem);
 
 /// <summary>
-/// Deletes archived messages on the server. It is the only code that changes the server, runs only for a plan that the
-/// user has seen and confirmed, and checks every message again immediately before it is deleted: the archived file is
-/// intact and the server message is still the same one.
+/// Deletes archived messages on the server. It runs only for a plan that the user has seen and confirmed;
+/// <see cref="ServerDeletion"/> verifies every message again immediately before it is deleted.
 /// </summary>
-public sealed class ServerCleanup(IMailConnector connector, ILogger<ServerCleanup> logger)
+public sealed class ServerCleanup(IMailConnector connector, ServerDeletion deletion, ILogger<ServerCleanup> logger)
 {
     private const int FetchSize = 500;
-    private const int DeleteSize = 50;
 
     /// <summary>Finds the messages that may be deleted, without changing anything.</summary>
     public async Task<CleanupPlan> PlanAsync(MailArchive archive, MailAccount account, string password, CleanupOptions options, IProgress<ArchiveProgress>? progress, CancellationToken cancellationToken)
@@ -50,7 +48,7 @@ public sealed class ServerCleanup(IMailConnector connector, ILogger<ServerCleanu
             int done = 0;
             foreach (uint[] batch in uids.Chunk(FetchSize))
             {
-                foreach (ServerMessage message in await connection.GetMessagesAsync(batch, cancellationToken).ConfigureAwait(false))
+                foreach (ServerMessage message in await connection.GetMessagesAsync(batch, withStructure: false, cancellationToken).ConfigureAwait(false))
                 {
                     if (!IsOldEnough(message, options))
                     {
@@ -105,18 +103,13 @@ public sealed class ServerCleanup(IMailConnector connector, ILogger<ServerCleanu
                     continue;
                 }
 
-                foreach (CleanupCandidate[] batch in groups[i].Chunk(DeleteSize))
+                foreach (CleanupCandidate[] batch in groups[i].Chunk(ServerDeletion.BatchSize))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    List<uint> confirmed = await ConfirmAsync(archive, connection, plan.Options, batch, cancellationToken).ConfigureAwait(false);
-                    if (confirmed.Count > 0)
-                    {
-                        // Not cancellable: a started deletion is finished, so that the count stays right.
-                        await connection.DeleteAsync(confirmed, CancellationToken.None).ConfigureAwait(false);
-                        deleted += confirmed.Count;
-                        logger.LogInformation("Deleted {Count} archived messages on the server for account {Account}, UIDVALIDITY {Validity}, UIDs {Uids}.",
-                            confirmed.Count, account.Id, validity, string.Join(',', confirmed));
-                    }
+                    long folderId = archive.Index.GetOrAddFolder(account.Identity, groups[i].Key.Folder);
+                    (int count, _) = await deletion.DeleteArchivedAsync(archive, connection, account.Id, folderId, validity, [.. batch.Select(c => c.Message.Uid)],
+                        m => IsOldEnough(m, plan.Options) && !(plan.Options.KeepFlagged && m.IsFlagged) && !(plan.Options.KeepUnread && !m.IsSeen), cancellationToken).ConfigureAwait(false);
+                    deleted += count;
 
                     processed += batch.Length;
                     progress?.Report(new ArchiveProgress(groups[i].Key.Folder, i + 1, groups.Length, processed, plan.Candidates.Count));
@@ -136,45 +129,20 @@ public sealed class ServerCleanup(IMailConnector connector, ILogger<ServerCleanu
         }
     }
 
-    private static async Task<List<uint>> ConfirmAsync(MailArchive archive, IMailConnection connection, CleanupOptions options, CleanupCandidate[] batch, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<ServerMessage> current = await connection.GetMessagesAsync([.. batch.Select(c => c.Message.Uid)], cancellationToken).ConfigureAwait(false);
-        Dictionary<uint, ServerMessage> byUid = current.ToDictionary(m => m.Uid);
-        var confirmed = new List<uint>();
-        foreach (CleanupCandidate candidate in batch)
-        {
-            if (byUid.TryGetValue(candidate.Message.Uid, out ServerMessage? message)
-                && IsOldEnough(message, options)
-                && !(options.KeepFlagged && message.IsFlagged)
-                && !(options.KeepUnread && !message.IsSeen)
-                && archive.Index.Get(candidate.ArchivedMessage) is { } indexed
-                && IsSameMessage(message, indexed)
-                && await FileHash.MatchesAsync(archive.Layout.FullPath(indexed.Path), indexed.Sha256, cancellationToken).ConfigureAwait(false))
-            {
-                confirmed.Add(message.Uid);
-            }
-        }
-
-        return confirmed;
-    }
-
     /// <summary>The age counts from the arrival on the server, because the date header is set by the sender.</summary>
     private static bool IsOldEnough(ServerMessage message, CleanupOptions options) => message.ReceivedAt is { } received && received < options.ReceivedBefore;
 
     /// <summary>
-    /// Compares the Message-ID, in case a server uses the same numbers for another message. Mails without a Message-ID
-    /// cannot be compared and stay on the server.
+    /// Compares the Message-ID, in case a server uses the same numbers for another message. The preview leaves out mails
+    /// without a Message-ID.
     /// </summary>
-    private static bool IsSameMessage(ServerMessage message, IndexedMessage indexed) =>
-        Normalize(message.MessageId) is { Length: > 0 } id && id == Normalize(indexed.MessageId);
-
-    private static string? Normalize(string? messageId) => messageId?.Trim().Trim('<', '>');
+    private static bool IsSameMessage(ServerMessage message, IndexedMessage indexed) => ServerDeletion.HasSameMessageId(message, indexed);
 
     private static void EnsureCanDelete(IMailConnection connection)
     {
         if (!connection.CanDeleteSingleMessages)
         {
-            throw new MailException("Der Server kann einzelne Mails nicht gezielt löschen (UIDPLUS fehlt). Das Aufräumen ist für dieses Konto nicht möglich.");
+            throw new MailException(ServerDeletion.NoUidPlus);
         }
     }
 }

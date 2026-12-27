@@ -20,7 +20,8 @@ public sealed record IndexedMessage(
     string Sender,
     DateTimeOffset Date,
     long Size,
-    bool HasAttachments);
+    bool HasAttachments,
+    string Recipients);
 
 /// <summary>A search. Empty text finds all messages.</summary>
 public sealed record SearchRequest(string Text = "", string? AccountIdentity = null, long? FolderId = null, bool OnlyWithAttachments = false, int Limit = 500);
@@ -38,10 +39,10 @@ public sealed record ArchiveTotals(long Messages, long Bytes);
 /// </summary>
 public sealed class ArchiveIndex
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     private const int MaxIndexedBody = 500_000;
 
-    private const string MessageColumns = "m.id, m.folder_id, f.name, m.path, m.sha256, m.message_id, m.subject, m.sender, m.date, m.size, m.has_attachments";
+    private const string MessageColumns = "m.id, m.folder_id, f.name, m.path, m.sha256, m.message_id, m.subject, m.sender, m.date, m.size, m.has_attachments, m.recipients";
 
     private readonly string _connectionString;
 
@@ -123,11 +124,11 @@ public sealed class ArchiveIndex
         using SqliteTransaction transaction = connection.BeginTransaction();
         string attachments = string.Join('\n', content.Attachments.Select(a => a.FileName));
         long id = (long)Command(connection, """
-            INSERT INTO messages(folder_id, path, sha256, message_id, subject, sender, date, size, has_attachments)
-            VALUES ($folder, $path, $sha256, $messageId, $subject, $sender, $date, $size, $attachments) RETURNING id
+            INSERT INTO messages(folder_id, path, sha256, message_id, subject, sender, date, size, has_attachments, recipients)
+            VALUES ($folder, $path, $sha256, $messageId, $subject, $sender, $date, $size, $attachments, $recipients) RETURNING id
             """,
             ("$folder", folderId), ("$path", path), ("$sha256", sha256), ("$messageId", content.MessageId), ("$subject", content.Subject),
-            ("$sender", content.Sender), ("$date", date.ToUnixTimeSeconds()), ("$size", size), ("$attachments", content.Attachments.Count > 0 ? 1 : 0)).ExecuteScalar()!;
+            ("$sender", content.Sender), ("$date", date.ToUnixTimeSeconds()), ("$size", size), ("$attachments", content.Attachments.Count > 0 ? 1 : 0), ("$recipients", content.Recipients)).ExecuteScalar()!;
         string body = content.Body.Length > MaxIndexedBody ? content.Body[..MaxIndexedBody] : content.Body;
         Command(connection, "INSERT INTO search(rowid, subject, sender, recipients, body, attachments) VALUES ($id, $subject, $sender, $recipients, $body, $attachments)",
             ("$id", id), ("$subject", content.Subject), ("$sender", content.Sender), ("$recipients", content.Recipients), ("$body", body), ("$attachments", attachments)).ExecuteNonQuery();
@@ -170,6 +171,27 @@ public sealed class ArchiveIndex
         Query("WHERE m.folder_id = $folder AND m.sha256 = $sha256", ("$folder", folderId), ("$sha256", sha256)).FirstOrDefault();
 
     public IReadOnlyList<IndexedMessage> GetAll() => Query("ORDER BY m.path");
+
+    /// <summary>Numbers and sizes of the messages by folder.</summary>
+    public IReadOnlyDictionary<long, Dictionary<long, long>> GetSizesByFolder(string? accountIdentity)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteDataReader reader = Command(connection, "SELECT m.folder_id, m.id, m.size FROM messages m JOIN folders f ON f.id = m.folder_id WHERE $account IS NULL OR f.account = $account",
+            ("$account", accountIdentity)).ExecuteReader();
+        var result = new Dictionary<long, Dictionary<long, long>>();
+        while (reader.Read())
+        {
+            long folder = reader.GetInt64(0);
+            if (!result.TryGetValue(folder, out Dictionary<long, long>? sizes))
+            {
+                result.Add(folder, sizes = []);
+            }
+
+            sizes.Add(reader.GetInt64(1), reader.GetInt64(2));
+        }
+
+        return result;
+    }
 
     public ArchiveTotals GetTotals()
     {
@@ -259,7 +281,7 @@ public sealed class ArchiveIndex
         {
             result.Add(new IndexedMessage(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5), reader.GetString(6), reader.GetString(7),
-                DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(8)), reader.GetInt64(9), reader.GetInt64(10) != 0));
+                DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(8)), reader.GetInt64(9), reader.GetInt64(10) != 0, reader.GetString(11)));
         }
 
         return result;
@@ -310,7 +332,8 @@ public sealed class ArchiveIndex
                 sender TEXT NOT NULL,
                 date INTEGER NOT NULL,
                 size INTEGER NOT NULL,
-                has_attachments INTEGER NOT NULL);
+                has_attachments INTEGER NOT NULL,
+                recipients TEXT NOT NULL);
             CREATE INDEX messages_hash ON messages(folder_id, sha256);
             CREATE INDEX messages_date ON messages(date);
             CREATE TABLE uids(

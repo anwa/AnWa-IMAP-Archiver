@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Mail;
 
@@ -59,34 +57,6 @@ public sealed class AccountItem
         Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase) || Identity?.Contains(filter, StringComparison.CurrentCultureIgnoreCase) == true;
 }
 
-/// <summary>Entry of the folder filter; <c>Id</c> is null for all folders.</summary>
-public sealed record FolderOption(long? Id, string Name);
-
-/// <summary>Row of the result list.</summary>
-public sealed class MessageItem(IndexedMessage message)
-{
-    public IndexedMessage Message { get; } = message;
-
-    public string Subject => Message.Subject.Length == 0 ? "(ohne Betreff)" : Message.Subject;
-
-    /// <summary>The sender's name, or the address when there is no name; the mail view shows both.</summary>
-    public string Sender
-    {
-        get
-        {
-            int address = Message.Sender.IndexOf('<', StringComparison.Ordinal);
-            string name = (address > 0 ? Message.Sender[..address] : Message.Sender).Trim(' ', '"');
-            return name.Length == 0 ? "(unbekannter Absender)" : name;
-        }
-    }
-
-    public string DateText => Message.Date.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.CurrentCulture);
-
-    public string FolderName => Message.FolderName;
-
-    public bool HasAttachments => Message.HasAttachments;
-}
-
 /// <summary>Folder with a check box, in the account dialog and in the clean-up preview.</summary>
 public sealed class CheckedFolder(string name, string detail, bool isChecked) : Observable
 {
@@ -104,7 +74,7 @@ public sealed class CheckedFolder(string name, string detail, bool isChecked) : 
 }
 
 /// <summary>Texts for sizes.</summary>
-public static class Format
+public static partial class Format
 {
     public static string Size(long bytes) => bytes switch
     {
@@ -113,6 +83,13 @@ public static class Format
         < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024):N1} MB",
         _ => $"{bytes / (1024.0 * 1024 * 1024):N2} GB",
     };
+
+    /// <summary>Names from an address list, or the address where there is no name; the mail view shows both.</summary>
+    public static string Names(string addresses) =>
+        string.Join(", ", NamePattern().Matches(addresses).Select(m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim(' ', '"')).Where(n => n.Length > 0));
+
+    [System.Text.RegularExpressions.GeneratedRegex("""(?:("[^"]*"|[^",<>]+?)\s*<[^>]*>|<?([^\s",<>]+)>?)""")]
+    private static partial System.Text.RegularExpressions.Regex NamePattern();
 
     public static string Mails(long count) => count == 1 ? "1 Mail" : $"{count:N0} Mails";
 }

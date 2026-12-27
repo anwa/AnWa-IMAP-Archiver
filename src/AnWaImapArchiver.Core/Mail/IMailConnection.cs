@@ -7,6 +7,8 @@ public enum FolderRole
     Inbox,
     Junk,
     Trash,
+    Drafts,
+    Sent,
 
     /// <summary>A virtual folder with all mails, for example "Alle Nachrichten" of Gmail.</summary>
     All,
@@ -24,7 +26,9 @@ public sealed record ServerMessage(
     string Sender,
     long Size,
     bool IsFlagged,
-    bool IsSeen);
+    bool IsSeen,
+    string Recipients = "",
+    bool HasAttachments = false);
 
 /// <summary>Opens connections to IMAP servers.</summary>
 public interface IMailConnector
@@ -53,8 +57,17 @@ public interface IMailConnection : IAsyncDisposable
     /// <summary>UIDs of all messages of the open folder in ascending order.</summary>
     Task<IReadOnlyList<uint>> GetUidsAsync(CancellationToken cancellationToken);
 
-    /// <summary>State of the given messages; messages that no longer exist are missing from the result.</summary>
-    Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
+    /// <summary>
+    /// State of the given messages; messages that no longer exist are missing from the result. Whether a message has
+    /// attachments is only known with <paramref name="withStructure"/>.
+    /// </summary>
+    Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(IReadOnlyList<uint> uids, bool withStructure, CancellationToken cancellationToken);
+
+    /// <summary>Sizes in bytes of the given messages, including their attachments.</summary>
+    Task<IReadOnlyDictionary<uint, long>> GetSizesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
+
+    /// <summary>UIDs of the messages of the open folder that contain the text in the header or the body.</summary>
+    Task<IReadOnlyList<uint>> SearchTextAsync(string text, CancellationToken cancellationToken);
 
     /// <summary>
     /// Writes the original message to a stream without marking it as read; false when it no longer exists.
@@ -64,6 +77,9 @@ public interface IMailConnection : IAsyncDisposable
 
     /// <summary>Permanently deletes messages of the open, writable folder.</summary>
     Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a folder. The caller makes sure that it is empty and has no subfolders.</summary>
+    Task DeleteFolderAsync(string fullName, CancellationToken cancellationToken);
 }
 
 /// <summary>A failure of the mail server or the connection. The message is a German text for the user.</summary>

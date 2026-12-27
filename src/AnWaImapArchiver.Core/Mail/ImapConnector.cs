@@ -166,15 +166,15 @@ public sealed class ImapConnector : IMailConnector
             return [.. uids.Select(u => u.Id).Order()];
         });
 
-        public Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken) => Run<IReadOnlyList<ServerMessage>>(async () =>
+        public Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(IReadOnlyList<uint> uids, bool withStructure, CancellationToken cancellationToken) => Run<IReadOnlyList<ServerMessage>>(async () =>
         {
             if (uids.Count == 0)
             {
                 return [];
             }
 
-            const MessageSummaryItems items = MessageSummaryItems.UniqueId | MessageSummaryItems.InternalDate | MessageSummaryItems.Envelope
-                | MessageSummaryItems.Flags | MessageSummaryItems.Size;
+            MessageSummaryItems items = MessageSummaryItems.UniqueId | MessageSummaryItems.InternalDate | MessageSummaryItems.Envelope
+                | MessageSummaryItems.Flags | MessageSummaryItems.Size | (withStructure ? MessageSummaryItems.BodyStructure : MessageSummaryItems.None);
             IList<IMessageSummary> summaries = await Open.FetchAsync(ToUniqueIds(uids), items, cancellationToken).ConfigureAwait(false);
             return [.. summaries.Select(s => new ServerMessage(
                 s.UniqueId.Id,
@@ -184,7 +184,26 @@ public sealed class ImapConnector : IMailConnector
                 s.Envelope?.From?.ToString() ?? string.Empty,
                 s.Size ?? 0,
                 s.Flags?.HasFlag(MessageFlags.Flagged) == true,
-                s.Flags?.HasFlag(MessageFlags.Seen) == true))];
+                s.Flags?.HasFlag(MessageFlags.Seen) == true,
+                string.Join(", ", new[] { s.Envelope?.To, s.Envelope?.Cc }.Where(l => l?.Count > 0)),
+                withStructure && s.Attachments?.Any() == true))];
+        });
+
+        public Task<IReadOnlyDictionary<uint, long>> GetSizesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken) => Run<IReadOnlyDictionary<uint, long>>(async () =>
+        {
+            if (uids.Count == 0)
+            {
+                return new Dictionary<uint, long>();
+            }
+
+            IList<IMessageSummary> summaries = await Open.FetchAsync(ToUniqueIds(uids), MessageSummaryItems.UniqueId | MessageSummaryItems.Size, cancellationToken).ConfigureAwait(false);
+            return summaries.DistinctBy(s => s.UniqueId.Id).ToDictionary(s => s.UniqueId.Id, s => (long)(s.Size ?? 0));
+        });
+
+        public Task<IReadOnlyList<uint>> SearchTextAsync(string text, CancellationToken cancellationToken) => Run<IReadOnlyList<uint>>(async () =>
+        {
+            IList<UniqueId> uids = await Open.SearchAsync(SearchQuery.MessageContains(text), cancellationToken).ConfigureAwait(false);
+            return [.. uids.Select(u => u.Id)];
         });
 
         public async Task<bool> DownloadAsync(uint uid, Stream target, CancellationToken cancellationToken)
@@ -227,6 +246,21 @@ public sealed class ImapConnector : IMailConnector
             return true;
         });
 
+        public Task DeleteFolderAsync(string fullName, CancellationToken cancellationToken) => Run(async () =>
+        {
+            if (_open is { IsOpen: true })
+            {
+                // Without expunge: closing must never remove messages that another client has marked as deleted.
+                await _open.CloseAsync(false, cancellationToken).ConfigureAwait(false);
+            }
+
+            _open = null;
+            IMailFolder folder = _folders.TryGetValue(fullName, out IMailFolder? known) ? known : await client.GetFolderAsync(fullName, cancellationToken).ConfigureAwait(false);
+            await folder.DeleteAsync(cancellationToken).ConfigureAwait(false);
+            _folders.Remove(fullName);
+            return true;
+        });
+
         public async ValueTask DisposeAsync()
         {
             try
@@ -257,7 +291,7 @@ public sealed class ImapConnector : IMailConnector
             }
         }
 
-        private static List<UniqueId> ToUniqueIds(IReadOnlyList<uint> uids) => [.. uids.Select(u => new UniqueId(u))];
+        private static List<UniqueId> ToUniqueIds(IReadOnlyList<uint> uids) => [.. uids.Order().Select(u => new UniqueId(u))];
 
         private static bool CanOpen(IMailFolder folder) => (folder.Attributes & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
 
@@ -271,6 +305,8 @@ public sealed class ImapConnector : IMailConnector
             return attributes.HasFlag(FolderAttributes.Inbox) || folder.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ? FolderRole.Inbox
                 : attributes.HasFlag(FolderAttributes.Junk) ? FolderRole.Junk
                 : attributes.HasFlag(FolderAttributes.Trash) ? FolderRole.Trash
+                : attributes.HasFlag(FolderAttributes.Drafts) ? FolderRole.Drafts
+                : attributes.HasFlag(FolderAttributes.Sent) ? FolderRole.Sent
                 : attributes.HasFlag(FolderAttributes.All) ? FolderRole.All
                 : FolderSelection.RoleFromName(folder.Name);
         }

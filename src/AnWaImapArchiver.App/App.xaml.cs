@@ -61,14 +61,18 @@ public partial class App : Application
         builder.Services.AddSingleton<ICredentialStore, WindowsCredentialStore>();
         builder.Services.AddSingleton<AccountStore>();
         builder.Services.AddSingleton<IMailConnector, ImapConnector>();
+        builder.Services.AddSingleton<ServerDeletion>();
         builder.Services.AddSingleton<ArchiveRunner>();
         builder.Services.AddSingleton<ArchiveMaintenance>();
         builder.Services.AddSingleton<ServerCleanup>();
         builder.Services.AddSingleton<ThemeService>();
+        builder.Services.AddSingleton<AttachmentFiles>();
+        builder.Services.AddSingleton<BrowserViewModel>();
         builder.Services.AddSingleton<MainViewModel>();
         builder.Services.AddTransient<MainWindow>();
 
         _host = builder.Build();
+        _host.Services.GetRequiredService<AttachmentFiles>().Clear();
 
         // The user interface is German only; numbers and dates use de-DE, before any window.
         AppSettings settings = _host.Services.GetRequiredService<ISettingsService>().Load();
@@ -94,7 +98,18 @@ public partial class App : Application
         _host.Services.GetRequiredService<ILogger<App>>().LogInformation("AnWa-IMAP-Archiver started. Version {Version}", AppVersion.Current);
 
         MainWindow = _host.Services.GetRequiredService<MainWindow>();
+        // The window brings itself to the front once, also when another process (for example the setup) started it.
+        MainWindow.Topmost = true;
+        MainWindow.ContentRendered += OnFirstRendered;
         MainWindow.Show();
+    }
+
+    private static void OnFirstRendered(object? sender, EventArgs e)
+    {
+        var window = (Window)sender!;
+        window.ContentRendered -= OnFirstRendered;
+        window.Activate();
+        window.Topmost = false;
     }
 
     protected override void OnExit(ExitEventArgs e)
