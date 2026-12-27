@@ -1,0 +1,35 @@
+# Changelog
+
+All user-visible changes of AnWa-IMAP-Archiver.
+
+## v0.3.0 (2026-12-27)
+
+- New: "Thunderbird aufräumen" removes greyed-out folders and mails that Thunderbird still shows after archiving. It asks before it closes Thunderbird, keeps the old local copy as a backup and starts Thunderbird again.
+- New: guide in the application (question mark in the title bar or F1).
+
+## v0.2.1 (2026-12-27)
+
+- Fixed: a folder that is deleted on the server is also unsubscribed, so that other mail programs such as Thunderbird no longer show it greyed out.
+
+## v0.2.0 (2026-12-27)
+
+- New: mailbox view with the folders and mails of an account on the server, with sizes including attachments. Mails can be read without marking them as read.
+- New: everything, folders or single mails can be selected for archiving.
+- Changed: archiving moves mails by default ("Löschen auf Server"). A mail is deleted on the server only after its complete copy, including attachments, was verified in the archive. Folders stay unless a separate option is switched on.
+- New: permanent deletion of selected mails on the server and in the archive, after a confirmation.
+- New: the archive reads like a mail program: folders, sortable list, HTML mails with their pictures, attachments can be opened and saved. Pictures from the internet are loaded only on request.
+- New: filters for size, date, attachments, unread and not archived mails, sorting by every column, and full-text search on the server and in the archive.
+- Changed: the window comes to the front at start, also when the setup starts it.
+- Changed: the search index is rebuilt once at the first start.
+
+## v0.1.1 (2026-12-27)
+
+- Changed: a new account starts with the server `imap.strato.de`, port 993 and TLS.
+
+## v0.1.0 (2026-12-27)
+
+- New: any number of IMAP accounts with password or app password, TLS, STARTTLS, private CA and folder selection.
+- New: incremental archiving as original `.eml` files; the server is only read.
+- New: full-text search and mail view with attachments.
+- New: archive check with checksums and automatic rebuild of the search index.
+- New: server clean-up of old archived mails with preview and confirmation.

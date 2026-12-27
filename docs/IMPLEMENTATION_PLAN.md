@@ -1,0 +1,34 @@
+# Implementation Plan
+
+Each milestone is implemented on its own branch and merged into `main` when the user confirms it is complete (see `AGENTS.md`).
+
+## M1 – Archive, search and clean-up (`feature/archiver`, v0.1.0)
+
+- [x] Solution, design library, settings, logs and installer recipe as in AnWa-E-Planer
+- [x] Any number of accounts, passwords in the Windows Credential Manager
+- [x] Incremental archiving into `.eml` files, index rebuild, archive check
+- [x] Full-text search and mail view
+- [x] Server clean-up with preview and confirmation
+- [x] Tested by the user with real accounts
+
+## M2 – Mailbox view and moving mails (`feature/mailbox`, v0.2.0)
+
+- [x] Folders and mails of the server with sizes, reading without changing anything
+- [x] Selection of everything, folders or single mails
+- [x] Moving with verification of the complete copy, optional deletion of empty folders
+- [x] Permanent deletion on the server and in the archive
+- [x] Archive as a mail program: HTML view, attachments, sorting, filters, full-text search
+- [x] Window in the foreground at start
+- [x] Tested by the user with real accounts
+
+## M3 – Thunderbird clean-up and guide (`feature/mailbox`, v0.3.0)
+
+- [x] Unsubscribe missing folders, reset the local copy of an account with a backup
+- [x] Close Thunderbird after a question and start it again
+- [x] Guide in the application
+- [ ] Tested by the user with real accounts
+
+## Ideas, not planned
+
+- Archiving on a schedule without an open window
+- OAuth2 sign-in for Microsoft and Google accounts

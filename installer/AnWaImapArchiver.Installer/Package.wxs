@@ -1,0 +1,62 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <!--
+    Per-machine MSI for AnWa-IMAP-Archiver. The UpgradeCode never changes; every build with a
+    higher version replaces the installed one (major upgrade).
+    The installation folder is read-only for the application: settings, accounts,
+    the search index and logs live in %LOCALAPPDATA%\AnWa-IMAP-Archiver and are not removed on uninstall.
+    The setup shows no license page.
+  -->
+  <Package Name="AnWa-IMAP-Archiver"
+           Manufacturer="Andreas Wansner"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="aec09079-9745-4de5-84e9-35c20c58d02a"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von AnWa-IMAP-Archiver ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(var.AppIconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AnWa-IMAP-Archiver" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="AnWa-IMAP-Archiver" Level="1">
+      <!-- All files of the self-contained publish output, without debug symbols. -->
+      <Files Directory="INSTALLFOLDER" Include="$(var.PublishDir)**">
+        <Exclude Files="$(var.PublishDir)**\*.pdb" />
+      </Files>
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="118a3e3c-cbe9-4fa3-be11-a976f9638c06">
+      <Shortcut Id="AppShortcut"
+                Name="AnWa-IMAP-Archiver"
+                Description="E-Mails von IMAP-Konten lokal archivieren"
+                Target="[INSTALLFOLDER]AnWa-IMAP-Archiver.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.ico" />
+      <RegistryValue Root="HKCU" Key="Software\AnWa-IMAP-Archiver" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- "AnWa-IMAP-Archiver starten" on the last page, checked by default; runs as the user who started the setup. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="AnWa-IMAP-Archiver starten" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchApplication" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" />
+
+    <UI>
+      <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+      <!-- No license page: the welcome page leads to the folder page and back. -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
+      <Publish Dialog="ExitDialog" Control="Finish" Property="WixShellExecTarget" Value="[INSTALLFOLDER]AnWa-IMAP-Archiver.exe" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication" Order="2"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

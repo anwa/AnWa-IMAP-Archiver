@@ -1,0 +1,106 @@
+<aw:ChromeWindow x:Class="AnWaImapArchiver.Windows.AccountWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+                 xmlns:aw="https://anwa-soft.de/design/wpf"
+                 xmlns:vm="clr-namespace:AnWaImapArchiver.ViewModels"
+                 Style="{StaticResource AppWindow}"
+                 Width="860"
+                 Height="640"
+                 MinWidth="760"
+                 MinHeight="560"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource AnWaSoft.DialogButtonBar}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="Abbrechen" MinWidth="96" Margin="0,0,8,0" IsCancel="True" />
+                    <Button Content="Speichern" MinWidth="96" IsDefault="True" Click="OnSaveClick" />
+                </StackPanel>
+                <TextBlock x:Name="ProblemText" Style="{StaticResource AnWaSoft.StatusText}" aw:StatusAssist.Kind="Error"
+                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" />
+            </DockPanel>
+        </Border>
+
+        <Grid Margin="{StaticResource AnWaSoft.Padding.Dialog}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="28" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Verbindung" Style="{StaticResource AnWaSoft.Text.CardTitle}" Margin="0,0,0,8" />
+                    <TextBox x:Name="NameBox" materialDesign:HintAssist.Hint="Name des Kontos" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="HostBox" Margin="0,0,12,0" materialDesign:HintAssist.Hint="IMAP-Server" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                        <TextBox x:Name="PortBox" Grid.Column="1" materialDesign:HintAssist.Hint="Port" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                    </Grid>
+                    <ComboBox x:Name="SecurityBox" Margin="0,8,0,0" materialDesign:HintAssist.Hint="Verschlüsselung" Style="{StaticResource MaterialDesignFloatingHintComboBox}"
+                              SelectionChanged="OnSecurityChanged">
+                        <ComboBoxItem Content="TLS (empfohlen, Port 993)" />
+                        <ComboBoxItem Content="STARTTLS (Port 143)" />
+                        <ComboBoxItem Content="Keine Verschlüsselung (Port 143)" />
+                    </ComboBox>
+                    <TextBox x:Name="UserBox" Margin="0,8,0,0" materialDesign:HintAssist.Hint="Benutzername, meist die Mailadresse" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                    <PasswordBox x:Name="PasswordInput" Margin="0,8,0,0" materialDesign:HintAssist.Hint="Passwort oder App-Passwort" Style="{StaticResource MaterialDesignFloatingHintPasswordBox}" />
+                    <TextBlock Text="Das Passwort wird im Windows-Anmeldetresor gespeichert." Style="{StaticResource AnWaSoft.Text.Muted}"
+                               FontSize="{StaticResource AnWaSoft.FontSize.Caption}" Margin="0,4,0,0" />
+
+                    <Expander x:Name="CertificateExpander" Header="Zertifikat" Margin="-16,8,0,0" Background="Transparent">
+                        <StackPanel Margin="16,0,0,8">
+                            <CheckBox x:Name="VerifyBox" Content="Zertifikat des Servers prüfen" Click="OnVerifyChanged" />
+                            <DockPanel Margin="0,8,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Width="36" Height="36" Click="OnBrowseCaClick"
+                                        ToolTip="CA-Zertifikat wählen" AutomationProperties.Name="CA-Zertifikat wählen">
+                                    <materialDesign:PackIcon Kind="FolderOpenOutline" Width="20" Height="20" />
+                                </Button>
+                                <TextBox x:Name="CaBox" materialDesign:HintAssist.Hint="Eigene CA (optional, .pem oder .crt)" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Expander>
+
+                    <Border x:Name="SecurityWarning" Style="{StaticResource AnWaSoft.StatusBanner}" aw:StatusAssist.Kind="Warning" Margin="0,8,0,0">
+                        <DockPanel>
+                            <materialDesign:PackIcon Kind="AlertOutline" Style="{StaticResource AnWaSoft.StatusIcon}" aw:StatusAssist.Kind="Warning" Margin="0,0,12,0" VerticalAlignment="Top" />
+                            <TextBlock x:Name="SecurityWarningText" TextWrapping="Wrap" />
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="Ordner im Archiv" Style="{StaticResource AnWaSoft.Text.CardTitle}" />
+                <TextBlock x:Name="FolderHint" DockPanel.Dock="Top" Style="{StaticResource AnWaSoft.Text.Muted}" TextWrapping="Wrap" />
+                <Button x:Name="TestButton" DockPanel.Dock="Bottom" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,12,0,0" Click="OnTestClick">
+                    <TextBlock Text="Verbindung testen und Ordner laden" />
+                </Button>
+                <ProgressBar x:Name="TestProgress" DockPanel.Dock="Bottom" IsIndeterminate="True" Height="4" Margin="0,8,0,0" Visibility="Collapsed" />
+                <ListBox x:Name="FolderList" Margin="-8,8,-8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Ordner">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource MaterialDesignListBoxItem}">
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Padding" Value="8,4" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:CheckedFolder}">
+                            <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}">
+                                <TextBlock>
+                                    <Run Text="{Binding Name, Mode=OneWay}" />
+                                    <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource AnWaSoft.Brush.TextMuted}" />
+                                </TextBlock>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</aw:ChromeWindow>

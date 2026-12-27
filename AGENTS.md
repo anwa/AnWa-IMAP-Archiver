@@ -15,7 +15,7 @@ If the inherited files are not present, for example in a fresh clone: write all 
 
 ## Project
 
-AnWa-IMAP-Archiver is a Windows desktop tool that copies the mails of any number of IMAP accounts into a local archive, makes them searchable, and can delete old archived mails on the server after a preview.
+AnWa-IMAP-Archiver is a Windows desktop tool that shows the mailboxes of any number of IMAP accounts, moves or copies chosen mails into a local archive that reads like a mail program, and can delete mails on the server and in the archive.
 
 - The milestones are tracked in `docs/IMPLEMENTATION_PLAN.md`. Read it before starting work.
 - Implement one milestone at a time on its branch. Merge into `main` only when the user confirms the milestone is complete; that merge increases the minor version and is tagged.
@@ -28,7 +28,7 @@ AnWa-IMAP-Archiver is a Windows desktop tool that copies the mails of any number
 
 ## Stack
 
-- C# on .NET 11 (`net11.0-windows`), WPF, MaterialDesignThemes with the AnWa-Soft design library `AnWaSoft.Design.Wpf` from the local package feed `D:\Workspace\Claude\Design\packages` (`nuget.config`), MailKit for IMAP and MIME, `Microsoft.Data.Sqlite` for the index, `System.Text.Json`, `Microsoft.Extensions.Hosting`.
+- C# on .NET 11 (`net11.0-windows`), WPF, MaterialDesignThemes with the AnWa-Soft design library `AnWaSoft.Design.Wpf` from the local package feed `D:\Workspace\Claude\Design\packages` (`nuget.config`), MailKit for IMAP and MIME, `Microsoft.Data.Sqlite` for the index, Microsoft Edge WebView2 for HTML mails, `System.Text.Json`, `Microsoft.Extensions.Hosting`.
 - Look and feel come from the design library and follow its guide (`../../Design/README.md`). Colours and shared styles change in the Design repository, not here.
 - The Python sections of `../AGENTS.md` do not apply. Its configuration, GUI threading and release build rules apply with the .NET equivalents below.
 - Projects: a Core library without WPF references, the WPF application, and an xUnit test project for Core.
@@ -60,19 +60,24 @@ dotnet format --verify-no-changes
 
 ## Domain Rules
 
-- Mails must never be lost. The archive keeps the original bytes of every mail; a mail deleted on the server stays in the archive. No code deletes or changes an archived mail, except that a damaged file is replaced by a fresh copy with the original checksum.
-- Archiving only reads: folders are opened with EXAMINE and content is fetched with `BODY.PEEK[]`.
-- `ServerCleanup` is the only code that changes the server. It deletes only from a plan that the user has seen and confirmed, and checks every mail again right before the deletion: UIDVALIDITY, age, flags, Message-ID, and the SHA-256 of the archived file. When any check is not possible, the mail stays. These checks are never weakened.
+- Mails must never be lost. The archive keeps the original bytes of every mail; a mail deleted on the server stays in the archive. No code changes an archived mail, except that a damaged file is replaced by a fresh copy with the original checksum. Only `ArchiveMaintenance.Delete` deletes archived mails, at the user's confirmed request.
+- Archiving means moving (user decision, 2026-12-27): the option "Löschen auf Server" is on by default. Folders stay on the server unless the user switches on the separate option, which is always off at first; special folders are never deleted.
+- Browsing and copying only read: folders are opened with EXAMINE and content is fetched with `BODY.PEEK[]`.
+- `ServerDeletion` is the only code that changes the server. After archiving and in the clean-up it deletes a mail only when its complete copy is proven right before: UIDVALIDITY, the SHA-256 of the archived file, and the same Message-ID and size on the server; otherwise the mail is loaded again and must have the same SHA-256. When this is not possible, the mail stays. These checks are never weakened.
+- `ServerDeletion` also unsubscribes folders, only those that it has just deleted or that are missing in the folder list of the server.
+- `ThunderbirdCache` never deletes anything: the local copy is moved aside and the message filters are kept. Thunderbird is closed only after the user agreed, and never killed.
+- Permanent deletion without an archived copy needs the exact UIDs that the user has seen and a confirmation that names the number of mails that are not archived.
+- `ServerCleanup` deletes only from a plan that the user has seen and confirmed, and checks age and flags again.
 - Deletion needs UIDPLUS. Without it an EXPUNGE would also remove mails that another client marked as deleted, so the clean-up is refused.
 - The archive describes itself: `_account.json`, `_folder.json` and the file names (`ArchiveNames`) hold everything the index needs. The SQLite index is a cache on the local disk and can always be rebuilt; it is never placed in the archive folder, because SQLite is not safe on network or synchronised folders.
 - A mailbox is identified by user and server (`MailAccount.Identity`), not by the account entry.
 - A missing archive folder is an error and is never created silently: a disconnected network drive must not look like an empty archive.
 - The number of accounts is not limited (user decision, 2026-12-27). Lists of accounts stay usable with many entries, and one failing account never stops the others.
 - Passwords are stored in the Windows Credential Manager only and never appear in settings, archive, logs or messages. Logs hold account IDs and message numbers, no subjects or addresses.
-- Mail content is untrusted: HTML is shown as text, nothing is loaded from the internet, and attachments are only saved, never opened.
+- Mail content is untrusted. `MailView` shows HTML in WebView2 without scripts and answers every request from the mail itself or blocks it; pictures from the internet are loaded only after a click, per mail. Links open in the default browser. Attachments get the mark of the web, and only the document and picture types in `AttachmentFiles` can be opened directly.
 
 ## Tests
 
 - Tests run the real IMAP client against `FakeImapServer` on the loopback interface and never contact another host. Use `127.0.0.1`, because `localhost` costs two seconds per connection.
-- GUI test runs set `ANWA_IMAP_ARCHIVER_DATA` to a scratchpad folder, so that they never touch the user's accounts and settings. Passwords of test accounts still go to the Windows Credential Manager; remove them afterwards.
+- GUI test runs set `ANWA_IMAP_ARCHIVER_DATA` to a scratchpad folder, so that they never touch the user's accounts and settings, and `ThunderbirdDirectory` to a made-up profile. Never confirm closing Thunderbird in such a run; it would close the user's own. Passwords of test accounts still go to the Windows Credential Manager; remove them afterwards.
 - Never claim GUI verification that was not performed.

@@ -1,0 +1,23 @@
+<aw:ChromeWindow x:Class="AnWaImapArchiver.Windows.ServerActionWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:aw="https://anwa-soft.de/design/wpf"
+                 Style="{StaticResource AppDialog}"
+                 Width="600"
+                 SizeToContent="Height"
+                 WindowStartupLocation="CenterOwner">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource AnWaSoft.DialogButtonBar}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Abbrechen" MinWidth="96" Margin="0,0,8,0" IsCancel="True" />
+                <Button x:Name="StartButton" Click="OnStartClick" />
+            </StackPanel>
+        </Border>
+        <StackPanel Margin="{StaticResource AnWaSoft.Padding.Dialog}">
+            <TextBlock x:Name="ScopeText" Style="{StaticResource AnWaSoft.Text.Value}" TextWrapping="Wrap" />
+            <CheckBox x:Name="DeleteBox" Margin="0,16,0,0" Content="Löschen auf Server" IsChecked="True" Click="OnOptionClick" />
+            <CheckBox x:Name="FoldersBox" Margin="0,8,0,0" Content="Leere Ordner auf dem Server ebenfalls löschen" Click="OnOptionClick" />
+            <TextBlock x:Name="ExplanationText" Margin="0,16,0,0" TextWrapping="Wrap" />
+        </StackPanel>
+    </DockPanel>
+</aw:ChromeWindow>
