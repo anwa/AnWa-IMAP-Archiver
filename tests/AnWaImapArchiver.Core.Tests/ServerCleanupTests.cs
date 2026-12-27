@@ -31,7 +31,7 @@ public sealed class ServerCleanupTests : IDisposable
 
         Assert.Equal("Alt", Assert.Single(plan.Candidates).Message.Subject);
         Assert.Equal((1, 1, 2), (plan.KeptFlagged, plan.KeptUnread, plan.NotArchived));
-        Assert.Equal((1, 0), (result.Deleted, result.Skipped));
+        Assert.Equal((1, 0, plan.Candidates[0].Message.Size), (result.Deleted, result.Skipped, result.Bytes));
         Assert.Equal(5, _test.Inbox.Messages.Count);
         Assert.Equal(5, _test.Files.Length);
     }

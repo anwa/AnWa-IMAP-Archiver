@@ -38,7 +38,7 @@ public sealed class MoveAndDeleteTests : IDisposable
 
         ArchiveRunResult result = await _test.RunAsync(request: new ArchiveRequest(DeleteEmptyFolders: true));
 
-        Assert.Equal((1, 0), (result.Added, result.Deleted));
+        Assert.Equal((1, 0, 0L), (result.Added, result.Deleted, result.DeletedBytes));
         Assert.Single(_test.Inbox.Messages);
         Assert.DoesNotContain(_test.Server.Commands, c => c.StartsWith("SELECT", StringComparison.Ordinal));
     }
@@ -47,12 +47,12 @@ public sealed class MoveAndDeleteTests : IDisposable
     public async Task Only_the_chosen_mails_are_moved()
     {
         _test.Inbox.Add("Eins");
-        _test.Inbox.Add("Zwei");
+        long size = _test.Inbox.Add("Zwei", attachment: "a.pdf").Content.Length;
         _test.Inbox.Add("Drei");
 
         ArchiveRunResult result = await _test.RunAsync(request: new ArchiveRequest([Selection(_test.Inbox, 2)], DeleteOnServer: true));
 
-        Assert.Equal((1, 1), (result.Added, result.Deleted));
+        Assert.Equal((1, 1, size), (result.Added, result.Deleted, result.DeletedBytes));
         Assert.Equal([1u, 3u], _test.Inbox.Messages.Select(m => m.Uid));
         Assert.Contains("Zwei", Assert.Single(_test.Files), StringComparison.Ordinal);
     }
@@ -60,7 +60,7 @@ public sealed class MoveAndDeleteTests : IDisposable
     [Fact]
     public async Task Mails_archived_by_an_earlier_run_are_verified_and_moved()
     {
-        _test.Inbox.Add("Gut");
+        long good = _test.Inbox.Add("Gut").Content.Length;
         _test.Inbox.Add("Beschädigt");
         _test.Inbox.Add("Fehlend");
         await _test.RunAsync();
@@ -69,7 +69,7 @@ public sealed class MoveAndDeleteTests : IDisposable
 
         ArchiveRunResult result = await _test.RunAsync(request: s_moveAll);
 
-        Assert.Equal((0, 1, false), (result.Added, result.Deleted, result.IsComplete));
+        Assert.Equal((0, 1, good, false), (result.Added, result.Deleted, result.DeletedBytes, result.IsComplete));
         Assert.Equal([2u, 3u], _test.Inbox.Messages.Select(m => m.Uid));
     }
 
@@ -166,16 +166,16 @@ public sealed class MoveAndDeleteTests : IDisposable
     [Fact]
     public async Task Permanent_deletion_removes_exactly_the_chosen_mails()
     {
-        _test.Inbox.Add("Eins");
+        long size = _test.Inbox.Add("Eins").Content.Length;
         _test.Inbox.Add("Fremd gelöscht", flags: "\\Seen \\Deleted");
         FakeFolder folder = _test.Server.Add("Alt");
-        folder.Add("Zwei");
+        size += folder.Add("Zwei").Content.Length;
         MailSelection whole = Selection(folder, 1) with { IsWholeFolder = true };
         FakeMessage later = folder.Add("Nach der Auswahl eingetroffen");
 
         DeletionResult result = await DeleteAsync([Selection(_test.Inbox, 1), whole], true);
 
-        Assert.Equal((2, 0), (result.Deleted, result.FoldersDeleted));
+        Assert.Equal((2, 0, size), (result.Deleted, result.FoldersDeleted, result.Bytes));
         Assert.Equal([2u], _test.Inbox.Messages.Select(m => m.Uid));
         Assert.Equal([later], folder.Messages);
         Assert.Empty(_test.Files);

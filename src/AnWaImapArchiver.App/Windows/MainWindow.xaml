@@ -202,6 +202,9 @@
                                                        Visibility="{Binding HasMailboxText, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding DetailText}" Style="{StaticResource AnWaSoft.Text.Muted}"
                                                        FontSize="{StaticResource AnWaSoft.FontSize.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                            <TextBlock Text="{Binding LogText}" Style="{StaticResource AnWaSoft.Text.Muted}"
+                                                       FontSize="{StaticResource AnWaSoft.FontSize.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                       Visibility="{Binding HasLogText, Converter={StaticResource BoolToVisibility}}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </DataTemplate>

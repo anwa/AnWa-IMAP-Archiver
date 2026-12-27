@@ -68,6 +68,14 @@ public partial class CleanupWindow : ChromeWindow
         }
     }
 
+    /// <summary>What was deleted on the server while the window was open.</summary>
+    public int Deleted { get; private set; }
+
+    public long DeletedBytes { get; private set; }
+
+    /// <summary>True when the last deletion ended with an error.</summary>
+    public bool HasProblem { get; private set; }
+
     /// <summary>A preview is only valid for the options it was made with.</summary>
     private void OnOptionChanged(object sender, RoutedEventArgs e)
     {
@@ -114,7 +122,10 @@ public partial class CleanupWindow : ChromeWindow
         await RunAsync(async (progress, cancellation) =>
         {
             CleanupResult result = await Task.Run(() => _cleanup.ExecuteAsync(_archive, _account, _password, plan, progress, cancellation), CancellationToken.None);
-            string text = $"{Format.Mails(result.Deleted)} vom Server gelöscht.";
+            Deleted += result.Deleted;
+            DeletedBytes += result.Bytes;
+            HasProblem = result.Problem is not null;
+            string text = $"{Format.Mails(result.Deleted)} vom Server gelöscht" + (result.Bytes > 0 ? $", {Format.Size(result.Bytes)} eingespart." : ".");
             if (result.Problem is not null)
             {
                 ShowState(StatusKind.Error, $"{text} Danach ist ein Fehler aufgetreten: {result.Problem}");
@@ -192,7 +203,7 @@ public partial class CleanupWindow : ChromeWindow
     private void UpdateSelection()
     {
         List<CleanupCandidate> selected = Selected();
-        SelectionText.Text = _folders.Count == 0 ? string.Empty : $"Ausgewählt: {Format.Mails(selected.Count)}, {Format.Size(selected.Sum(c => c.Message.Size))}";
+        SelectionText.Text = _folders.Count == 0 ? string.Empty : $"{Format.Mails(selected.Count)} ausgewählt – spart {Format.Size(selected.Sum(c => c.Message.Size))} auf dem Server";
         DeleteButton.IsEnabled = selected.Count > 0;
     }
 

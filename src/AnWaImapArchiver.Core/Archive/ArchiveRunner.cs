@@ -15,8 +15,8 @@ public sealed record ArchiveProgress(string Folder, int FolderNumber, int Folder
 /// </summary>
 public sealed record ArchiveRequest(IReadOnlyList<MailSelection>? Selection = null, bool DeleteOnServer = false, bool DeleteEmptyFolders = false);
 
-/// <summary>Result of a run. <c>Problems</c> are German texts about folders and messages that could not be archived or deleted.</summary>
-public sealed record ArchiveRunResult(int Added, int AlreadyArchived, int Failed, long Bytes, IReadOnlyList<string> Problems, int Deleted = 0, int FoldersDeleted = 0)
+/// <summary>Result of a run. <c>DeletedBytes</c> is the size of the messages deleted on the server. <c>Problems</c> are German texts about folders and messages that could not be archived or deleted.</summary>
+public sealed record ArchiveRunResult(int Added, int AlreadyArchived, int Failed, long Bytes, IReadOnlyList<string> Problems, int Deleted = 0, int FoldersDeleted = 0, long DeletedBytes = 0)
 {
     public bool IsComplete => Failed == 0 && Problems.Count == 0;
 }
@@ -62,8 +62,8 @@ public sealed class ArchiveRunner(IMailConnector connector, ServerDeletion delet
         int foldersDeleted = request.DeleteOnServer && request.DeleteEmptyFolders
             ? await deletion.DeleteEmptyFoldersAsync(connection, folders, account.Id, totals.Problems, cancellationToken).ConfigureAwait(false)
             : 0;
-        logger.LogInformation("Archiving finished: {Added} added, {Known} already archived, {Failed} failed, {Deleted} deleted on the server.", totals.Added, totals.AlreadyArchived, totals.Failed, totals.Deleted);
-        return new ArchiveRunResult(totals.Added, totals.AlreadyArchived, totals.Failed, totals.Bytes, totals.Problems, totals.Deleted, foldersDeleted);
+        logger.LogInformation("Archiving finished: {Added} added, {Known} already archived, {Failed} failed, {Deleted} deleted on the server with {Bytes} bytes.", totals.Added, totals.AlreadyArchived, totals.Failed, totals.Deleted, totals.DeletedBytes);
+        return new ArchiveRunResult(totals.Added, totals.AlreadyArchived, totals.Failed, totals.Bytes, totals.Problems, totals.Deleted, foldersDeleted, totals.DeletedBytes);
     }
 
     private async Task ArchiveFolderAsync(MailArchive archive, MailAccount account, IMailConnection connection, MailSelection selection, bool deleteOnServer, string accountDirectory,
@@ -151,8 +151,9 @@ public sealed class ArchiveRunner(IMailConnector connector, ServerDeletion delet
         int kept = 0;
         foreach (uint[] batch in uids.Chunk(ServerDeletion.BatchSize))
         {
-            (int deleted, int unsafeCount) = await deletion.DeleteArchivedAsync(archive, connection, account.Id, folderId, validity, batch, null, cancellationToken).ConfigureAwait(false);
+            (int deleted, int unsafeCount, long bytes) = await deletion.DeleteArchivedAsync(archive, connection, account.Id, folderId, validity, batch, null, cancellationToken).ConfigureAwait(false);
             totals.Deleted += deleted;
+            totals.DeletedBytes += bytes;
             kept += unsafeCount;
             report(totals.Deleted - before + kept, uids.Count, true);
         }
@@ -232,6 +233,7 @@ public sealed class ArchiveRunner(IMailConnector connector, ServerDeletion delet
         public int Failed;
         public long Bytes;
         public int Deleted;
+        public long DeletedBytes;
         public List<string> Problems { get; } = [];
     }
 }

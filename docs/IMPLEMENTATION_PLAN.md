@@ -33,6 +33,11 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Folders, mails and size of every mailbox in the account list, read in the background
 - [ ] Tested by the user with real accounts
 
+## M5 – Saved space (`feature/saved-space`, v0.5.0)
+
+- [x] Space saved by the selection, and by the last run or deletion of every account
+- [ ] Tested by the user with real accounts
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

@@ -899,7 +899,10 @@ public sealed class BrowserViewModel : Observable
 
         (int mails, long size, _, int folders) = GetSelectionTotals();
         HasSelection = folders > 0;
-        SelectionText = folders == 0 ? "Nichts ausgewählt" : $"{Format.Mails(mails)} ausgewählt, {Format.Size(size)}";
+        long total = Parts.Sum(f => f.Size);
+        SelectionText = folders == 0 ? "Nichts ausgewählt"
+            : !IsServer || size == 0 ? $"{Format.Mails(mails)} ausgewählt, {Format.Size(size)}"
+            : $"{Format.Mails(mails)} ausgewählt – spart {Format.Size(size)} auf dem Server ({Format.Share(size, total)} des Postfachs)";
         Raise(nameof(VisibleChecked));
     }
 

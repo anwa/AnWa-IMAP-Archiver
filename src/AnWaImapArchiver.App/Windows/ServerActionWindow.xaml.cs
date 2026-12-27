@@ -1,5 +1,7 @@
 using System.Windows;
 
+using AnWaImapArchiver.ViewModels;
+
 using AnWaSoft.Design.Wpf.Controls;
 
 namespace AnWaImapArchiver.Windows;
@@ -8,10 +10,12 @@ namespace AnWaImapArchiver.Windows;
 public partial class ServerActionWindow : ChromeWindow
 {
     private readonly bool _archive;
+    private readonly long? _size;
 
-    private ServerActionWindow(bool archive, string scope)
+    private ServerActionWindow(bool archive, string scope, long? size)
     {
         _archive = archive;
+        _size = size;
         InitializeComponent();
         Title = archive ? "Mails archivieren" : "Endgültig vom Server löschen";
         ScopeText.Text = scope;
@@ -29,9 +33,10 @@ public partial class ServerActionWindow : ChromeWindow
 
     public bool DeleteEmptyFolders => DeleteOnServer && FoldersBox.IsChecked == true;
 
-    public static ServerActionWindow ForArchiving(Window owner, string scope) => new(true, scope) { Owner = owner };
+    /// <summary><paramref name="size"/> is the size of the mails on the server, or null when it is not known.</summary>
+    public static ServerActionWindow ForArchiving(Window owner, string scope, long? size) => new(true, scope, size) { Owner = owner };
 
-    public static ServerActionWindow ForDeletion(Window owner, string scope) => new(false, scope) { Owner = owner };
+    public static ServerActionWindow ForDeletion(Window owner, string scope, long size) => new(false, scope, size) { Owner = owner };
 
     private void Update()
     {
@@ -40,11 +45,16 @@ public partial class ServerActionWindow : ChromeWindow
         string folders = DeleteEmptyFolders
             ? " Vollständig ausgewählte Ordner werden gelöscht, wenn sie danach leer sind; Posteingang und Systemordner bleiben immer."
             : " Die Ordner bleiben auf dem Server stehen.";
+        if (DeleteOnServer && _size is > 0 and var size)
+        {
+            folders += $" Durch das Löschen der Mails werden {Format.Size(size)} auf dem Server frei.";
+        }
+
         ExplanationText.Text = !_archive
             ? "Die Mails werden ohne Umweg über den Papierkorb gelöscht. Das kann nicht rückgängig gemacht werden. Kopien im Archiv bleiben erhalten." + folders
             : DeleteOnServer
                 ? "Jede Mail wird erst dann vom Server gelöscht, wenn ihre Kopie mit allen Anhängen im Archiv liegt und geprüft ist. Lässt sich das nicht bestätigen, bleibt die Mail auf dem Server." + folders
-                : "Die Mails werden ins Archiv kopiert. Auf dem Server ändert sich nichts.";
+                : "Die Mails werden ins Archiv kopiert. Auf dem Server ändert sich nichts, dort wird kein Speicherplatz frei.";
     }
 
     private void OnOptionClick(object sender, RoutedEventArgs e) => Update();
