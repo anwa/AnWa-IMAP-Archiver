@@ -204,6 +204,9 @@ public sealed class BrowserViewModel : Observable
         View.Filter = row => Matches((MailRow)row);
     }
 
+    /// <summary>All folders of an account were read from the server.</summary>
+    public event Action<Guid, MailboxTotals>? MailboxRead;
+
     public ObservableCollection<FolderItem> Folders { get; } = [];
 
     public RowCollection Rows { get; } = [];
@@ -339,6 +342,7 @@ public sealed class BrowserViewModel : Observable
                 IsLoading = true;
                 folders = await ReadServerFoldersAsync(_account.Account, cancellation);
                 _serverFolders[_account.Account.Id] = folders;
+                MailboxRead?.Invoke(_account.Account.Id, new MailboxTotals(folders.Count, folders.Sum(f => (long)f.Count), folders.Sum(f => f.Size), DateTimeOffset.Now));
             }
 
             if (number != _loadNumber)

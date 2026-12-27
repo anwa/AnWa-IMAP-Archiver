@@ -8,7 +8,7 @@ using MaterialDesignThemes.Wpf;
 namespace AnWaImapArchiver.ViewModels;
 
 /// <summary>Row of the account list: all accounts, a configured account, or one that only exists in the archive.</summary>
-public sealed class AccountItem
+public sealed class AccountItem : Observable
 {
     private AccountItem(string name, string detail, string? identity, MailAccount? account, PackIconKind icon, StatusKind state)
     {
@@ -18,11 +18,35 @@ public sealed class AccountItem
         Account = account;
         Icon = icon;
         State = state;
+        DetailText = Hint = detail;
     }
 
     public string Name { get; }
 
+    /// <summary>Result of the last run, or what the row stands for.</summary>
     public string Detail { get; }
+
+    /// <summary>Folders and mails of the mailbox, or why they are not known.</summary>
+    public string MailboxText
+    {
+        get;
+        private set => Set(ref field, value);
+    } = string.Empty;
+
+    public bool HasMailboxText => MailboxText.Length > 0;
+
+    /// <summary>Size of the mailbox and <see cref="Detail"/>.</summary>
+    public string DetailText
+    {
+        get;
+        private set => Set(ref field, value);
+    } = string.Empty;
+
+    public string Hint
+    {
+        get;
+        private set => Set(ref field, value);
+    } = string.Empty;
 
     /// <summary>Identity in the archive, or null for all accounts.</summary>
     public string? Identity { get; }
@@ -36,7 +60,7 @@ public sealed class AccountItem
     public bool IsAll => Identity is null;
 
     public static AccountItem All(int count) =>
-        new("Alle Konten", count == 1 ? "1 Konto eingerichtet" : $"{count} Konten eingerichtet", null, null, PackIconKind.EmailMultipleOutline, StatusKind.Neutral);
+        new("Alle Konten", count == 1 ? "1 Konto" : $"{count:N0} Konten", null, null, PackIconKind.EmailMultipleOutline, StatusKind.Neutral);
 
     public static AccountItem For(MailAccount account)
     {
@@ -52,6 +76,16 @@ public sealed class AccountItem
 
     public static AccountItem For(ArchivedAccount archived) =>
         new(archived.Name, "Nur im Archiv, kein Konto eingerichtet", archived.Identity, null, PackIconKind.ArchiveOutline, StatusKind.Neutral);
+
+    /// <summary>Shows the size of the mailbox. <paramref name="missing"/> is shown while it is not known.</summary>
+    public void ShowMailbox(MailboxTotals? totals, string missing, string note, string? problem)
+    {
+        MailboxText = totals is null ? missing : $"{totals.Folders:N0} Ordner, {Format.Mails(totals.Messages)}";
+        DetailText = totals is null ? Detail : $"{Format.Size(totals.Bytes)} · {Detail}";
+        Hint = (totals is null ? missing : $"Postfach auf dem Server: {MailboxText}, {Format.Size(totals.Bytes)} einschließlich Anhängen ({note})")
+            + (problem is null ? string.Empty : $"{Environment.NewLine}Letzter Versuch: {problem}") + Environment.NewLine + Detail;
+        Raise(nameof(HasMailboxText));
+    }
 
     public bool Matches(string filter) =>
         Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase) || Identity?.Contains(filter, StringComparison.CurrentCultureIgnoreCase) == true;

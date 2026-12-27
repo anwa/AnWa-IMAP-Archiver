@@ -63,6 +63,7 @@ public partial class MainWindow : ChromeWindow
         {
             theme.EffectiveThemeChanged -= OnEffectiveThemeChanged;
             _ = model.Browser.CloseAsync();
+            model.StopReadingMailboxes();
             attachments.Clear();
         };
         UpdateThemeButton();
@@ -242,7 +243,15 @@ public partial class MainWindow : ChromeWindow
 
     private void OnClearFiltersClick(object sender, RoutedEventArgs e) => _model.Browser.ClearFilters();
 
-    private async void OnReloadClick(object sender, RoutedEventArgs e) => await _model.Browser.ReloadAsync();
+    private async void OnReloadClick(object sender, RoutedEventArgs e)
+    {
+        if (_model.SelectedAccount is { IsAll: true })
+        {
+            _model.ReadMailboxes(_model.Accounts);
+        }
+
+        await _model.Browser.ReloadAsync();
+    }
 
     private void OnStopLoadingClick(object sender, RoutedEventArgs e) => _model.Browser.StopLoading();
 

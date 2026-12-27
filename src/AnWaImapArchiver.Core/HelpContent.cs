@@ -26,6 +26,7 @@ public static class HelpContent
         new("Mails ansehen und finden",
         [
             Text("Das Fenster zeigt von links nach rechts Konten, Ordner, Mails und die gewählte Mail. Die Breite der Bereiche lässt sich mit der Maus ziehen."),
+            Point("Unter jedem Konto stehen die Zahl der Ordner und Mails und die Größe des Postfachs auf dem Server, bei „Alle Konten“ die Summe. Die Zahlen werden beim Start im Hintergrund gelesen; der Mauszeiger zeigt den Stand."),
             Point("Lesen ändert nichts auf dem Server, auch nicht den Gelesen-Status."),
             Point("Ein Klick auf eine Spaltenüberschrift sortiert, zum Beispiel nach Größe. Die Größen enthalten die Anhänge."),
             Point("Die Filter begrenzen auf Größe, Datum, „Mit Anhang“, „Ungelesen“ und „Nicht archiviert“."),
