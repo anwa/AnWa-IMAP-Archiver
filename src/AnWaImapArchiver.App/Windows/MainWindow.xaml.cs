@@ -16,6 +16,7 @@ using AnWaSoft.Design.Wpf.Controls;
 using AnWaSoft.Design.Wpf.Status;
 using AnWaSoft.Design.Wpf.Theming;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
@@ -29,11 +30,12 @@ public partial class MainWindow : ChromeWindow
     private readonly ThemeService _theme;
     private readonly IMailConnector _connector;
     private readonly ServerCleanup _cleanup;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<MainWindow> _logger;
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
-        ServerCleanup cleanup, ILogger<MainWindow> logger)
+        ServerCleanup cleanup, IConfiguration configuration, ILogger<MainWindow> logger)
     {
         _model = model;
         _settings = settings;
@@ -41,6 +43,7 @@ public partial class MainWindow : ChromeWindow
         _theme = theme;
         _connector = connector;
         _cleanup = cleanup;
+        _configuration = configuration;
         _logger = logger;
         InitializeComponent();
         DataContext = model;
@@ -130,7 +133,9 @@ public partial class MainWindow : ChromeWindow
 
     private void EditAccount(MailAccount? account)
     {
-        var window = new AccountWindow(account, account is null ? null : _model.ReadPassword(account), _model.Accounts, _connector, _logger) { Owner = this };
+        // The connection defaults of a new account come from appsettings.json.
+        MailAccount template = _configuration.GetSection("NewAccount").Get<MailAccount>() ?? new MailAccount();
+        var window = new AccountWindow(account, template, account is null ? null : _model.ReadPassword(account), _model.Accounts, _connector, _logger) { Owner = this };
         if (window.ShowDialog() == true && window.Result is { } result)
         {
             _model.SaveAccount(result, window.NewPassword);

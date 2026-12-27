@@ -19,6 +19,8 @@ An account needs the IMAP server, user name and password. Some providers require
 
 TLS and certificate verification are on by default. A private CA certificate can be given per account. Switching off the verification or the encryption shows a warning.
 
+A new account starts with the server, port and encryption of the section `NewAccount` in `appsettings.json` (`imap.strato.de`, 993, TLS).
+
 Passwords are stored in the Windows Credential Manager, not in the settings.
 
 A mailbox is identified by user name and server. When either changes, the tool treats it as a new mailbox with its own archive folder.

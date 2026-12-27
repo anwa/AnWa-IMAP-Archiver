@@ -27,10 +27,10 @@ public partial class AccountWindow : ChromeWindow
     private readonly ObservableCollection<CheckedFolder> _folders = [];
     private bool _foldersLoaded;
 
-    public AccountWindow(MailAccount? account, string? savedPassword, IReadOnlyList<MailAccount> all, IMailConnector connector, ILogger logger)
+    public AccountWindow(MailAccount? account, MailAccount template, string? savedPassword, IReadOnlyList<MailAccount> all, IMailConnector connector, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(all);
-        _original = account ?? new MailAccount();
+        _original = account ?? template;
         _savedPassword = savedPassword;
         _others = [.. all.Where(a => a.Id != _original.Id)];
         _connector = connector;

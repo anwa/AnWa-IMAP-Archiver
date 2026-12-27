@@ -10,6 +10,8 @@
     <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildThisFileDirectory)..\..\dist\publish\</PublishDir>
     <DefineConstants>ProductVersion=$(Version);PublishDir=$(PublishDir);AppIconPath=$(MSBuildThisFileDirectory)..\..\src\AnWaImapArchiver.App\Resources\AppIcon.ico</DefineConstants>
     <SuppressValidation>false</SuppressValidation>
+    <!-- ICE60 only warns that the native SQLite library has a file version without a language; it does not affect the installation. -->
+    <SuppressIces>ICE60</SuppressIces>
     <Cultures>de-DE</Cultures>
   </PropertyGroup>
 
