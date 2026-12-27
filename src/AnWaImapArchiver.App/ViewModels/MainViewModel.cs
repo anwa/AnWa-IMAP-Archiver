@@ -22,12 +22,17 @@ namespace AnWaImapArchiver.ViewModels;
 /// time; the properties are changed on the UI thread only.
 /// </summary>
 public sealed class MainViewModel(ISettingsService settings, AccountStore accountStore, ICredentialStore credentials, IUserDataLocation userData,
-    ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
+    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
 {
     private List<MailAccount> _accounts = [];
     private List<ArchivedAccount> _archivedAccounts = [];
     private CancellationTokenSource? _operation;
     private bool _refreshing;
+    private readonly CancellationTokenSource _reading = new();
+    private readonly List<Guid> _toRead = [];
+    private readonly Dictionary<Guid, string> _unreadable = [];
+    private Guid? _readingNow;
+    private bool _readsMailboxes;
 
     /// <summary>The opened archive, or null while there is none.</summary>
     public MailArchive? Archive { get; private set; }
@@ -194,6 +199,9 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         {
             ShowBanner(StatusKind.Error, "Kontendatei beschädigt", problem);
         }
+
+        Browser.MailboxRead += SaveMailbox;
+        ReadMailboxes(_accounts);
     }
 
     /// <summary>Saves another archive folder and opens it.</summary>
@@ -296,6 +304,10 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         });
         ForgetServer(accounts);
         await ReloadAsync();
+        if (request.DeleteOnServer)
+        {
+            ReadMailboxes(accounts);
+        }
     }
 
     /// <summary>Permanently deletes the selected mails on the server.</summary>
@@ -317,6 +329,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         });
         ForgetServer([account]);
         await ReloadAsync();
+        ReadMailboxes([account]);
     }
 
     /// <summary>Permanently deletes the selected mails from the archive.</summary>
@@ -342,9 +355,9 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         if (SelectedAccount?.Account is { } account)
         {
             Browser.Forget(account.Id);
+            await ShowAccountAsync();
+            ReadMailboxes([account]);
         }
-
-        await ShowAccountAsync();
     }
 
     private void ForgetServer(IEnumerable<MailAccount> accounts)
@@ -536,6 +549,9 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
     /// <summary>Adds or replaces an account; the password is only changed when one is given.</summary>
     public bool SaveAccount(MailAccount account, string? password)
     {
+        // The dialog may have been open while the mailbox was read; the size of another mailbox does not apply.
+        MailAccount? current = _accounts.FirstOrDefault(a => a.Id == account.Id);
+        account = account with { Mailbox = current?.Identity == account.Identity ? current.Mailbox : null };
         List<MailAccount> changed = [.. _accounts.Where(a => a.Id != account.Id), account];
         try
         {
@@ -562,6 +578,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             _ = ShowAccountAsync();
         }
 
+        ReadMailboxes([account]);
         return true;
     }
 
@@ -642,11 +659,123 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             AccountItems.Add(item);
         }
 
+        UpdateMailboxTexts();
         SelectedAccount = AccountItems.FirstOrDefault(a => a.Identity == wanted) ?? AccountItems[0];
         _refreshing = outer;
         if (!outer && SelectedAccount.Identity != previous)
         {
             _ = ShowAccountAsync();
+        }
+    }
+
+    #endregion
+
+    #region Size of the mailboxes
+
+    /// <summary>
+    /// Reads the size of mailboxes for the account list, one after the other in the background. The account that the
+    /// browser shows from the server is left out, because the browser reads it anyway.
+    /// </summary>
+    public void ReadMailboxes(IEnumerable<MailAccount> accounts)
+    {
+        Guid? shown = Browser.IsServer ? SelectedAccount?.Account?.Id : null;
+        _toRead.AddRange(accounts.Select(a => a.Id).Where(id => id != shown && !_toRead.Contains(id)));
+        UpdateMailboxTexts();
+        if (!_readsMailboxes)
+        {
+            _ = ReadMailboxesAsync();
+        }
+    }
+
+    public void StopReadingMailboxes() => _reading.Cancel();
+
+    private async Task ReadMailboxesAsync()
+    {
+        _readsMailboxes = true;
+        try
+        {
+            while (_toRead.Count > 0)
+            {
+                Guid id = _toRead[0];
+                _toRead.RemoveAt(0);
+                _readingNow = id;
+                UpdateMailboxTexts();
+                if (_accounts.FirstOrDefault(a => a.Id == id) is not { } account)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    MailboxTotals totals = await Task.Run(async () =>
+                    {
+                        string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
+                        await using var session = new MailboxSession(connector, account, password);
+                        return await session.GetTotalsAsync(_reading.Token);
+                    }, _reading.Token);
+
+                    // The account may have been changed to another mailbox in the meantime.
+                    if (_accounts.Any(a => a.Id == id && a.Identity == account.Identity))
+                    {
+                        SaveMailbox(id, totals);
+                    }
+                }
+                catch (Exception ex) when (ex is MailException or Win32Exception)
+                {
+                    logger.LogWarning(ex, "The size of the mailbox of account {Account} could not be read.", id);
+                    _unreadable[id] = ex.Message;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The window was closed.
+        }
+        finally
+        {
+            _readsMailboxes = false;
+            _readingNow = null;
+            UpdateMailboxTexts();
+        }
+    }
+
+    private void SaveMailbox(Guid id, MailboxTotals totals)
+    {
+        _unreadable.Remove(id);
+        _toRead.Remove(id);
+        if (_accounts.FirstOrDefault(a => a.Id == id) is { } account)
+        {
+            try
+            {
+                StoreAccounts([.. _accounts.Where(a => a.Id != id), account with { Mailbox = totals }]);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogError(ex, "The size of a mailbox could not be saved.");
+            }
+        }
+
+        UpdateMailboxTexts();
+    }
+
+    /// <summary>Changes the rows in place, so that the list keeps its scroll position while mailboxes are read.</summary>
+    private void UpdateMailboxTexts()
+    {
+        foreach (AccountItem item in AccountItems)
+        {
+            if (item.IsAll)
+            {
+                MailboxTotals[] known = [.. _accounts.Select(a => a.Mailbox).OfType<MailboxTotals>()];
+                item.ShowMailbox(known.Length == 0 ? null : new MailboxTotals(known.Sum(k => k.Folders), known.Sum(k => k.Messages), known.Sum(k => k.Bytes), known.Min(k => k.ReadAt)),
+                    string.Empty, $"{known.Length:N0} von {_accounts.Count:N0} Konten gelesen", null);
+            }
+            else if (_accounts.FirstOrDefault(a => a.Id == item.Account?.Id) is { } account)
+            {
+                string? problem = _unreadable.GetValueOrDefault(account.Id);
+                item.ShowMailbox(account.Mailbox,
+                    _readingNow == account.Id || _toRead.Contains(account.Id) ? "Postfach wird gelesen …" : problem is null ? "Postfach noch nicht gelesen" : "Postfach nicht lesbar",
+                    $"Stand {account.Mailbox?.ReadAt.ToLocalTime():dd.MM.yyyy HH:mm}", problem);
+            }
         }
     }
 

@@ -51,6 +51,9 @@ public sealed record MailAccount
     /// <summary>Result of the last run, for the account list.</summary>
     public string? LastRunText { get; init; }
 
+    /// <summary>Size of the mailbox when it was last read, for the account list; null before that.</summary>
+    public MailboxTotals? Mailbox { get; init; }
+
     /// <summary>
     /// Identifies the mailbox in the archive. It consists of user and server, so that an account whose server or user
     /// is changed never continues with the message numbers of another mailbox.

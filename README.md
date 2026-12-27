@@ -6,6 +6,7 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 
 - **Any number of accounts**, archived one by one or all together. A failing account does not stop the others.
 - **Mailbox view** of the server: folders and mails with their sizes including attachments. Reading a mail does not mark it as read.
+- **Account overview** with the number of folders and mails and the size of every mailbox, and their sum. The mailboxes are read in the background at start, one after the other; the last known values are shown until then.
 - **Archiving moves mails.** Everything, folders or single mails can be selected. With "Löschen auf Server", on by default, a mail is deleted on the server after its complete copy was verified; without it, mails are only copied. An interrupted run continues where it stopped.
 - **Folders stay on the server** unless the option to delete empty folders is switched on. The inbox and special folders always stay.
 - **Permanent deletion** of selected mails on the server or in the archive, after a confirmation.

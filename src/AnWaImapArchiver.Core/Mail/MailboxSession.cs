@@ -3,6 +3,9 @@ namespace AnWaImapArchiver.Core.Mail;
 /// <summary>A server folder with the numbers and sizes of its messages.</summary>
 public sealed record ServerFolder(MailFolder Folder, uint UidValidity, IReadOnlyDictionary<uint, long> Sizes);
 
+/// <summary>Folders, messages and size of a whole mailbox at a point in time.</summary>
+public sealed record MailboxTotals(int Folders, long Messages, long Bytes, DateTimeOffset ReadAt);
+
 /// <summary>
 /// Reads a mailbox while the user browses it. One connection serves all requests one after the other and is opened
 /// again when the server has closed it. Folders are opened read-only, so browsing never marks a mail as read.
@@ -24,6 +27,21 @@ public sealed class MailboxSession(IMailConnector connector, MailAccount account
         IReadOnlyList<uint> uids = await connection.GetUidsAsync(cancellationToken).ConfigureAwait(false);
         return new ServerFolder(folder, validity, await connection.GetSizesAsync(uids, cancellationToken).ConfigureAwait(false));
     }, cancellationToken);
+
+    /// <summary>Number of folders and messages of the mailbox and their size.</summary>
+    public async Task<MailboxTotals> GetTotalsAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MailFolder> folders = await GetFoldersAsync(cancellationToken).ConfigureAwait(false);
+        long messages = 0, bytes = 0;
+        foreach (MailFolder folder in folders.Where(f => f.CanOpen))
+        {
+            ServerFolder contents = await GetContentsAsync(folder, cancellationToken).ConfigureAwait(false);
+            messages += contents.Sizes.Count;
+            bytes += contents.Sizes.Values.Sum();
+        }
+
+        return new MailboxTotals(folders.Count, messages, bytes, DateTimeOffset.Now);
+    }
 
     /// <summary>State of all messages of a folder, newest first. <paramref name="progress"/> gets the number of loaded messages.</summary>
     public async Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(ServerFolder folder, IProgress<int>? progress, CancellationToken cancellationToken)

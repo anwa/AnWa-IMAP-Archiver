@@ -190,7 +190,7 @@
                                  AutomationProperties.Name="Konten">
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:AccountItem}">
-                                    <DockPanel ToolTip="{Binding Detail}">
+                                    <DockPanel ToolTip="{Binding Hint}">
                                         <materialDesign:PackIcon Kind="{Binding Icon}"
                                                                  Style="{StaticResource AnWaSoft.StatusIcon}"
                                                                  aw:StatusAssist.Kind="{Binding State}"
@@ -198,7 +198,9 @@
                                                                  VerticalAlignment="Center" />
                                         <StackPanel>
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource AnWaSoft.Text.Value}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource AnWaSoft.Text.Muted}"
+                                            <TextBlock Text="{Binding MailboxText}" FontSize="{StaticResource AnWaSoft.FontSize.Caption}" TextTrimming="CharacterEllipsis"
+                                                       Visibility="{Binding HasMailboxText, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="{Binding DetailText}" Style="{StaticResource AnWaSoft.Text.Muted}"
                                                        FontSize="{StaticResource AnWaSoft.FontSize.Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                         </StackPanel>
                                     </DockPanel>

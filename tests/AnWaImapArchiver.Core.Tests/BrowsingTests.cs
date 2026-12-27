@@ -39,6 +39,20 @@ public sealed class BrowsingTests : IDisposable
     }
 
     [Fact]
+    public async Task Totals_cover_all_folders_and_change_nothing()
+    {
+        FakeMessage[] messages = [_test.Inbox.Add("Eins", flags: "", attachment: "a.pdf"), _test.Server.Add("Arbeit").Add("Zwei"), _test.Server.Add("Spam").Add("Drei")];
+        _test.Server.Add("Behälter", "\\Noselect");
+        await using var session = new MailboxSession(new ImapConnector(), _test.Account, FakeImapServer.Password);
+
+        MailboxTotals totals = await session.GetTotalsAsync(Cancellation);
+
+        Assert.Equal((4, 3L, messages.Sum(m => (long)m.Content.Length)), (totals.Folders, totals.Messages, totals.Bytes));
+        Assert.Empty(messages[0].Flags);
+        Assert.DoesNotContain(_test.Server.Commands, c => c.StartsWith("SELECT", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Closed_connection_is_opened_again()
     {
         _test.Inbox.Add("Eins");
