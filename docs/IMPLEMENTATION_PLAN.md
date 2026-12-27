@@ -9,7 +9,7 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Incremental archiving into `.eml` files, index rebuild, archive check
 - [x] Full-text search and mail view
 - [x] Server clean-up with preview and confirmation
-- [ ] Tested by the user with real accounts
+- [x] Tested by the user with real accounts
 
 ## M2 – Mailbox view and moving mails (`feature/mailbox`, v0.2.0)
 
@@ -19,7 +19,7 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Permanent deletion on the server and in the archive
 - [x] Archive as a mail program: HTML view, attachments, sorting, filters, full-text search
 - [x] Window in the foreground at start
-- [ ] Tested by the user with real accounts
+- [x] Tested by the user with real accounts
 
 ## M3 – Thunderbird clean-up and guide (`feature/mailbox`, v0.3.0)
 

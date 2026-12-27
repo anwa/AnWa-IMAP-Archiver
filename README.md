@@ -19,6 +19,12 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 - **Guide** in the application (F1).
 - **Server clean-up** deletes old archived mails on the server, only after a preview and a confirmation.
 
+## Installation
+
+Run `AnWaImapArchiver-Setup-X.Y.Z.msi` from the [latest release](https://github.com/anwa/AnWa-IMAP-Archiver/releases/latest) (Windows x64, self-contained, per machine). The setup is not signed, so Windows may show a warning. A newer version replaces the installed one; settings, accounts and the archive stay.
+
+After archiving with "Löschen auf Server", the archive is often the only copy of a mail. Include the archive folder in your backup.
+
 ## Accounts
 
 An account needs the IMAP server, user name and password. Some providers require an app password or IMAP to be switched on first. Sign-in with OAuth2 is not supported, so accounts that only accept OAuth2 cannot be used.
@@ -96,3 +102,7 @@ pwsh tools/Build-Installer.ps1
 ```
 
 The rules for working on this repository are in [AGENTS.md](AGENTS.md), the milestones in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and the release build in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## License
+
+[MIT](LICENSE)
