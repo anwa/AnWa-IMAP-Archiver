@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text;
 
+using AnWaImapArchiver.Core.Mail;
+
 using Microsoft.Data.Sqlite;
 
 namespace AnWaImapArchiver.Core.Archive;
 
-/// <summary>A mail folder in the index.</summary>
-public sealed record IndexedFolder(long Id, string AccountIdentity, string FullName);
+/// <summary>A mail folder in the index. <c>Path</c> holds the names from the root to the folder.</summary>
+public sealed record IndexedFolder(long Id, string AccountIdentity, string FullName, IReadOnlyList<string> Path);
 
 /// <summary>An archived message in the index. <c>Path</c> is relative to the archive folder.</summary>
 public sealed record IndexedMessage(
@@ -73,6 +75,13 @@ public sealed class ArchiveIndex
         NeedsRebuild = false;
     }
 
+    /// <summary>Lets the next start rebuild the index unless <see cref="MarkComplete"/> follows.</summary>
+    public void MarkIncomplete()
+    {
+        using SqliteConnection connection = Open();
+        Command(connection, "DELETE FROM state").ExecuteNonQuery();
+    }
+
     /// <summary>Empties the index before a rebuild.</summary>
     public void Clear()
     {
@@ -91,11 +100,14 @@ public sealed class ArchiveIndex
     public IReadOnlyList<IndexedFolder> GetFolders()
     {
         using SqliteConnection connection = Open();
-        using SqliteDataReader reader = Command(connection, "SELECT id, account, name FROM folders ORDER BY account, name COLLATE NOCASE").ExecuteReader();
+        using SqliteDataReader reader = Command(connection, "SELECT f.id, f.account, f.name, (SELECT m.path FROM messages m WHERE m.folder_id = f.id LIMIT 1) FROM folders f ORDER BY f.account, f.name COLLATE NOCASE").ExecuteReader();
         var result = new List<IndexedFolder>();
         while (reader.Read())
         {
-            result.Add(new IndexedFolder(reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+            // A file lies in <account>\<folder>\<subfolder>, one level for every name of the folder.
+            int depth = reader.IsDBNull(3) ? 1 : reader.GetString(3).Split('\\', '/').Length - 2;
+            string name = reader.GetString(2);
+            result.Add(new IndexedFolder(reader.GetInt64(0), reader.GetString(1), name, FolderTree.Split(name, depth)));
         }
 
         return result;
@@ -148,6 +160,28 @@ public sealed class ArchiveIndex
         Link(connection, folderId, uidValidity, uid, messageId);
     }
 
+    /// <summary>The server messages of a folder that the messages now in this folder were loaded from, by message.</summary>
+    public ILookup<long, MessageLocation> GetOrigins(long folderId)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteDataReader reader = Command(connection, "SELECT u.message, u.uid_validity, u.uid FROM uids u JOIN messages m ON m.id = u.message WHERE u.folder_id = $folder AND m.folder_id = $folder",
+            ("$folder", folderId)).ExecuteReader();
+        var result = new List<(long Message, MessageLocation Origin)>();
+        while (reader.Read())
+        {
+            result.Add((reader.GetInt64(0), new MessageLocation((uint)reader.GetInt64(1), (uint)reader.GetInt64(2))));
+        }
+
+        return result.ToLookup(r => r.Message, r => r.Origin);
+    }
+
+    /// <summary>Puts a message into another folder. It stays the archived copy of its server messages.</summary>
+    public void Move(long messageId, long folderId, string path)
+    {
+        using SqliteConnection connection = Open();
+        Command(connection, "UPDATE messages SET folder_id = $folder, path = $path WHERE id = $id", ("$id", messageId), ("$folder", folderId), ("$path", path)).ExecuteNonQuery();
+    }
+
     /// <summary>Forgets which server messages a message was loaded from, so that the next run loads it again.</summary>
     public void UnlinkUids(long messageId)
     {
@@ -169,6 +203,9 @@ public sealed class ArchiveIndex
     /// <summary>A message of the folder with the same content, or null.</summary>
     public IndexedMessage? FindByHash(long folderId, string sha256) =>
         Query("WHERE m.folder_id = $folder AND m.sha256 = $sha256", ("$folder", folderId), ("$sha256", sha256)).FirstOrDefault();
+
+    /// <summary>A message of the whole archive with the same content, or null.</summary>
+    public IndexedMessage? FindByHash(string sha256) => Query("WHERE m.sha256 = $sha256 LIMIT 1", ("$sha256", sha256)).FirstOrDefault();
 
     public IReadOnlyList<IndexedMessage> GetAll() => Query("ORDER BY m.path");
 
@@ -335,6 +372,7 @@ public sealed class ArchiveIndex
                 has_attachments INTEGER NOT NULL,
                 recipients TEXT NOT NULL);
             CREATE INDEX messages_hash ON messages(folder_id, sha256);
+            CREATE INDEX messages_sha ON messages(sha256);
             CREATE INDEX messages_date ON messages(date);
             CREATE TABLE uids(
                 folder_id INTEGER NOT NULL REFERENCES folders(id),

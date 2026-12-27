@@ -2,6 +2,12 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.7.0 (2026-12-27)
+
+- New: selected mails and folders can also be moved in the archive, to other folders and accounts. The files are not changed, and the server still knows them as archived.
+- New: the dialog for moving starts with the last target, separately for the server and the archive.
+- New: "Mit Unterordnern auswählen" also works in the archive.
+
 ## v0.6.0 (2026-12-27)
 
 - New: selected mails and folders can be moved on the server to another folder or another account, also into a new folder. Between accounts a mail is deleted at its old place only after its copy was loaded again and compared.

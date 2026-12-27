@@ -89,11 +89,13 @@ public sealed class ArchiveMaintenance(ILogger<ArchiveMaintenance> logger)
         archive.Index.Clear();
         int count = 0;
         var changed = new List<string>();
+        var moved = new List<(long Folder, MovedMessage Message)>();
         foreach ((ArchivedAccount account, string accountDirectory) in archive.Layout.GetAccounts().ToList())
         {
             foreach ((ArchivedFolder folder, string directory) in ArchiveLayout.GetFolders(accountDirectory).ToList())
             {
                 long folderId = archive.Index.GetOrAddFolder(account.Identity, folder.FullName);
+                moved.AddRange(ArchiveLayout.GetMoved(directory).Select(m => (folderId, m)));
                 foreach (string file in Directory.EnumerateFiles(directory, "*.eml"))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -107,11 +109,30 @@ public sealed class ArchiveMaintenance(ILogger<ArchiveMaintenance> logger)
                         origin = null;
                     }
 
+                    if (origin is { Uid: 0 })
+                    {
+                        // Moved in the archive; the old folder knows the number.
+                        origin = null;
+                    }
+
                     MessageContent content = MessageContent.Read(file);
                     var info = new FileInfo(file);
                     archive.Index.Add(folderId, path, sha256, info.Length, content.Date ?? info.LastWriteTime, content, origin);
                     count++;
                     progress?.Report(new MaintenanceProgress(count, 0));
+                }
+            }
+        }
+
+        foreach (IGrouping<(long Folder, uint Validity), (long Folder, MovedMessage Message)> group in moved.GroupBy(m => (m.Folder, m.Message.UidValidity)))
+        {
+            IReadOnlyDictionary<uint, long> known = archive.Index.GetArchivedUids(group.Key.Folder, group.Key.Validity);
+            foreach (MovedMessage message in group.Select(m => m.Message).Where(m => !known.ContainsKey(m.Uid)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (archive.Index.FindByHash(message.Sha256) is { } found)
+                {
+                    archive.Index.LinkUid(group.Key.Folder, message.UidValidity, message.Uid, found.Id);
                 }
             }
         }

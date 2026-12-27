@@ -35,7 +35,7 @@ public sealed class FolderItem : Observable
     /// <summary>Last part of the path, shown in the tree.</summary>
     public string? TreeName { get; init; }
 
-    /// <summary>Names from the root to the folder on the server; empty for other rows.</summary>
+    /// <summary>Names from the root to the folder, in the archive with the mailbox first; empty for all folders.</summary>
     public IReadOnlyList<string> Path { get; init; } = [];
 
     /// <summary>True in a list that is not sorted as a tree; it shows full names.</summary>
@@ -61,7 +61,10 @@ public sealed class FolderItem : Observable
     /// <summary>Server messages that are archived.</summary>
     public IReadOnlySet<uint> Archived { get; init; } = new HashSet<uint>();
 
-    public long? ArchiveId { get; init; }
+    /// <summary>The folder in the archive, or null for one on the server.</summary>
+    public IndexedFolder? Indexed { get; init; }
+
+    public long? ArchiveId => Indexed?.Id;
 
     /// <summary>Loaded mails of a server folder.</summary>
     public IReadOnlyList<MailRow>? Rows { get; set; }
@@ -404,7 +407,7 @@ public sealed class BrowserViewModel : Observable
         return [.. archive.Index.GetFolders().Where(f => identity is null || f.AccountIdentity == identity).Where(f => sizes.ContainsKey(f.Id))
             .OrderBy(f => identity is null ? f.AccountIdentity : string.Empty).ThenByDescending(f => f.FullName == "INBOX").ThenBy(f => f.FullName, StringComparer.CurrentCultureIgnoreCase)
             .Select(f => new FolderItem(identity is null ? $"{_accountNames.GetValueOrDefault(f.AccountIdentity, f.AccountIdentity)} › {f.FullName}" : f.FullName,
-                0, f.FullName == "INBOX" ? PackIconKind.InboxOutline : PackIconKind.FolderOutline, new FolderContents(sizes[f.Id]), true, SelectionChanged) { ArchiveId = f.Id })];
+                0, f.FullName == "INBOX" ? PackIconKind.InboxOutline : PackIconKind.FolderOutline, new FolderContents(sizes[f.Id]), true, SelectionChanged) { Indexed = f, Path = [f.AccountIdentity, .. f.Path] })];
     }
 
     private async Task<List<FolderItem>> ReadServerFoldersAsync(MailAccount account, CancellationToken cancellation)
@@ -891,6 +894,10 @@ public sealed class BrowserViewModel : Observable
 
     /// <summary>The selected mails in the archive.</summary>
     public IReadOnlyList<long> GetArchiveSelection() => [.. Parts.Where(f => f.ArchiveId is not null).SelectMany(f => f.Contents.Selected)];
+
+    /// <summary>The selected mails in the archive by folder.</summary>
+    public IReadOnlyList<ArchiveSelection> GetArchiveFolders() =>
+        [.. Parts.Where(f => f.Indexed is not null && f.Contents.State != false).Select(f => new ArchiveSelection(f.Indexed!, [.. f.Contents.Selected], f.Contents.State == true))];
 
     /// <summary>Number and size of the selected mails, and how many of them are not archived.</summary>
     public (int Mails, long Size, int NotArchived, int Folders) GetSelectionTotals()

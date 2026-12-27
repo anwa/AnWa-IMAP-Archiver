@@ -93,7 +93,7 @@ public sealed class ServerMove(IMailConnector connector, ServerDeletion deletion
     {
         ArgumentNullException.ThrowIfNull(selections);
         ArgumentNullException.ThrowIfNull(target);
-        return selections.Any(s => MovesAsFolder(s) && StartsWith(target.Path, s.Folder.Path));
+        return selections.Any(s => MovesAsFolder(s) && FolderTree.StartsWith(target.Path, s.Folder.Path));
     }
 
     /// <summary>True for a completely chosen folder that can be moved itself.</summary>
@@ -207,7 +207,7 @@ public sealed class ServerMove(IMailConnector connector, ServerDeletion deletion
     /// <summary>The folder below the target that takes the mails of a chosen folder; chosen parent folders are kept.</summary>
     private static async Task<string> CreatePathAsync(IMailConnection destination, string? parent, MailFolder folder, MailSelection[] carried, CancellationToken cancellationToken)
     {
-        int above = carried.Where(c => StartsWith(folder.Path, c.Folder.Path)).Min(c => c.Folder.Path.Count) - 1;
+        int above = carried.Where(c => FolderTree.StartsWith(folder.Path, c.Folder.Path)).Min(c => c.Folder.Path.Count) - 1;
         string? current = parent;
         foreach (string name in folder.Path.Skip(above))
         {
@@ -383,8 +383,6 @@ public sealed class ServerMove(IMailConnector connector, ServerDeletion deletion
 
         return Convert.ToHexStringLower(SHA256.HashData(normalized.ToArray()));
     }
-
-    private static bool StartsWith(IReadOnlyList<string> path, IReadOnlyList<string> start) => path.Count >= start.Count && path.Take(start.Count).SequenceEqual(start);
 
     private sealed class Totals
     {

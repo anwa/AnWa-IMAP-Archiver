@@ -47,13 +47,14 @@ public static class HelpContent
         ]),
         new("Mails und Ordner verschieben",
         [
-            Text("„Verschieben…“ bringt ausgewählte Mails und Ordner auf dem Server in einen anderen Ordner oder in ein anderes Konto. Das Archiv ändert sich dabei nicht."),
+            Text("„Verschieben…“ bringt ausgewählte Mails und Ordner auf dem Server in einen anderen Ordner oder in ein anderes Konto. In der Ansicht „Archiv“ geht dasselbe mit den archivierten Mails. Server und Archiv sind dabei getrennt: Verschoben wird nur dort, wo du gerade bist."),
             Step(1, "Mails oder Ordner auswählen. Rechtsklick auf einen Ordner und „Mit Unterordnern auswählen“ nimmt alles darunter mit."),
-            Step(2, "„Verschieben…“ wählen, dann Zielkonto und Zielordner. Ein neuer Unterordner lässt sich gleich benennen."),
+            Step(2, "„Verschieben…“ wählen, dann Zielkonto und Zielordner. Ein neuer Unterordner lässt sich gleich benennen. Beim nächsten Mal ist das letzte Ziel schon ausgewählt."),
             Point("Mit „Ganze Ordner als Unterordner verschieben“ zieht der Ordner selbst um. Ohne den Haken kommen nur seine Mails in den Zielordner."),
-            Point("Zwischen zwei Konten wird jede Mail kopiert, zur Prüfung noch einmal geladen und erst dann am alten Platz gelöscht. Das dauert bei vielen Mails."),
+            Point("Auf dem Server wird zwischen zwei Konten jede Mail kopiert, zur Prüfung noch einmal geladen und erst dann am alten Platz gelöscht. Das dauert bei vielen Mails."),
             Point("Posteingang und Systemordner bleiben immer stehen, ebenso Ordner mit neuen Mails oder nicht ausgewählten Unterordnern."),
-            Point("Schon archivierte Mails gelten am neuen Platz als nicht archiviert. Beim nächsten Archivieren kommen sie noch einmal ins Archiv, dann unter dem neuen Ordner."),
+            Point("Wer im Archiv verschiebt, muss nichts neu archivieren: Mails, die noch auf dem Server liegen, gelten dort weiter als archiviert. Der alte Ordner bleibt auf der Festplatte stehen, wird aber ohne Mails nicht mehr angezeigt."),
+            Point("Schon archivierte Mails, die auf dem Server verschoben werden, gelten am neuen Platz als nicht archiviert. Beim nächsten Archivieren kommen sie noch einmal ins Archiv, dann unter dem neuen Ordner."),
         ]),
         new("Löschen und Server aufräumen",
         [

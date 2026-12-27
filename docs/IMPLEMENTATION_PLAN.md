@@ -44,6 +44,12 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Moving mails and folders to other folders and accounts, with verification of every copy between accounts
 - [ ] Tested by the user with real accounts
 
+## M7 – Moving in the archive (`feature/move-in-archive`, v0.7.0)
+
+- [x] Moving mails and folders to other folders and accounts of the archive, also known after a rebuild of the index
+- [x] Last target of a move selected again
+- [ ] Tested by the user with the real archive
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

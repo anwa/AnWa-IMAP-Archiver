@@ -10,7 +10,8 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 - **Saved space**: the selection shows how much space the chosen mails save on the server, and the last result below the account names what was really saved.
 - **Archiving moves mails.** Everything, folders or single mails can be selected. With "Löschen auf Server", on by default, a mail is deleted on the server after its complete copy was verified; without it, mails are only copied. An interrupted run continues where it stopped.
 - **Folders stay on the server** unless the option to delete empty folders is switched on. The inbox and special folders always stay.
-- **Moving on the server**: selected mails and whole folders move to another folder or another account. Between accounts, a mail is deleted at its old place only after its copy was loaded again and compared with the original. The archive is not changed.
+- **Moving on the server**: selected mails and whole folders move to another folder or another account. Between accounts, a mail is deleted at its old place only after its copy was loaded again and compared with the original.
+- **Moving in the archive**: archived mails and folders move to other folders and accounts of the archive in the same way. The files are not changed, and nothing happens on the server. The dialog remembers the last target.
 - **Selection by right click**: a menu selects the highlighted mails or folders, folders also with their subfolders.
 - **Permanent deletion** of selected mails on the server or in the archive, after a confirmation.
 - **Open archive format.** Every mail is one `.eml` file with its original content, in folders like those on the server. Mails deleted on the server stay in the archive.
@@ -52,6 +53,8 @@ A mailbox is identified by user name and server. When either changes, the tool t
 ```
 
 The file name consists of the date, the subject, the number of the mail on the server (UIDVALIDITY and UID) and the start of its SHA-256 checksum.
+
+A mail that was moved in the archive has the number `0-0`, because its number belongs to the old folder. `_moved.json` in the old folder holds these numbers with the checksums, so that the mail on the server still counts as archived. The old folder therefore stays on the disk, also when it is empty.
 
 The archive folder can be on a network drive. The search index is a cache in `%LOCALAPPDATA%\AnWa-IMAP-Archiver\Index`; when it is missing, for example on another PC, it is rebuilt from the archive. Only one PC should archive into the same folder.
 

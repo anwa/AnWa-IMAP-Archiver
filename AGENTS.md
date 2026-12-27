@@ -70,7 +70,8 @@ dotnet format --verify-no-changes
 - Permanent deletion without an archived copy needs the exact UIDs that the user has seen and a confirmation that names the number of mails that are not archived.
 - `ServerCleanup` deletes only from a plan that the user has seen and confirmed, and checks age and flags again.
 - Deletion needs UIDPLUS. Without it an EXPUNGE would also remove mails that another client marked as deleted, so the clean-up is refused.
-- The archive describes itself: `_account.json`, `_folder.json` and the file names (`ArchiveNames`) hold everything the index needs. The SQLite index is a cache on the local disk and can always be rebuilt; it is never placed in the archive folder, because SQLite is not safe on network or synchronised folders.
+- `ArchiveMove` renames files of the archive and never changes or deletes one. Before a mail leaves its folder, its server numbers go into `_moved.json` there, and its new file name gets the number `0-0`; a number must never be taken for one of the new folder. The index is marked incomplete during a move, so that a killed program leads to a rebuild.
+- The archive describes itself: `_account.json`, `_folder.json`, `_moved.json` and the file names (`ArchiveNames`) hold everything the index needs. The SQLite index is a cache on the local disk and can always be rebuilt; it is never placed in the archive folder, because SQLite is not safe on network or synchronised folders.
 - A mailbox is identified by user and server (`MailAccount.Identity`), not by the account entry.
 - A missing archive folder is an error and is never created silently: a disconnected network drive must not look like an empty archive.
 - The number of accounts is not limited (user decision, 2026-12-27). Lists of accounts stay usable with many entries, and one failing account never stops the others.

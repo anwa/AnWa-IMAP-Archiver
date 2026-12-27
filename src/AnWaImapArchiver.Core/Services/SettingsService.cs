@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using AnWaImapArchiver.Core.Mail;
+
 using Microsoft.Extensions.Logging;
 
 namespace AnWaImapArchiver.Core.Services;
@@ -26,6 +28,26 @@ public sealed class AppSettings
 
     /// <summary>Root folder of the mail archive, or null until the user has chosen one.</summary>
     public string? ArchiveDirectory { get; set; }
+
+    /// <summary>Where mails were last moved to on the server, or null before the first move.</summary>
+    public LastTarget? LastServerTarget { get; set; }
+
+    /// <summary>Where mails were last moved to in the archive, or null before the first move.</summary>
+    public LastTarget? LastArchiveTarget { get; set; }
+}
+
+/// <summary>
+/// Mailbox and folder of the last move; <c>Path</c> holds the names from the root to the folder and is empty for the top
+/// level. <c>NewFolder</c> is the subfolder that the move created in it, or null.
+/// </summary>
+public sealed record LastTarget(string Identity, IReadOnlyList<string> Path, string? NewFolder)
+{
+    /// <summary>The folder among those that exist now: the created one, else the one it was created in; null when both are gone.</summary>
+    public MailFolder? Find(IReadOnlyList<MailFolder> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        return (NewFolder is null ? null : folders.FirstOrDefault(f => f.Path.SequenceEqual([.. Path, NewFolder]))) ?? folders.FirstOrDefault(f => f.Path.SequenceEqual(Path));
+    }
 }
 
 /// <summary>Folder of the per-user data: settings, accounts, search index and logs.</summary>

@@ -11,6 +11,9 @@ public sealed record ArchivedAccount(string Identity, string Name);
 /// <summary>Contents of <c>_folder.json</c> in the archive folder of a mail folder.</summary>
 public sealed record ArchivedFolder(string FullName);
 
+/// <summary>A server message whose archived mail was moved to another folder of the archive.</summary>
+public sealed record MovedMessage(uint UidValidity, uint Uid, string Sha256);
+
 /// <summary>The archive folder cannot be used. The message is a German text for the user.</summary>
 public sealed class ArchiveException(string message, Exception? innerException = null) : Exception(message, innerException);
 
@@ -22,6 +25,7 @@ public sealed class ArchiveLayout
 {
     public const string AccountFile = "_account.json";
     public const string FolderFile = "_folder.json";
+    public const string MovedFile = "_moved.json";
 
     public ArchiveLayout(string root)
     {
@@ -73,6 +77,13 @@ public sealed class ArchiveLayout
     public string GetAccountDirectory(MailAccount account)
     {
         ArgumentNullException.ThrowIfNull(account);
+        return GetAccountDirectory(new ArchivedAccount(account.Identity, account.Name));
+    }
+
+    /// <inheritdoc cref="GetAccountDirectory(MailAccount)"/>
+    public string GetAccountDirectory(ArchivedAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
         foreach ((ArchivedAccount archived, string directory) in GetAccounts())
         {
             if (archived.Identity == account.Identity)
@@ -82,7 +93,7 @@ public sealed class ArchiveLayout
         }
 
         string path = Path.Combine(Root, ArchiveNames.Folder(account.Name));
-        return Claim(path, AccountFile, new ArchivedAccount(account.Identity, account.Name), a => a.Identity == account.Identity);
+        return Claim(path, AccountFile, account, a => a.Identity == account.Identity);
     }
 
     /// <summary>The archive folder of a mail folder below the account's folder; created when it is new.</summary>
@@ -91,6 +102,20 @@ public sealed class ArchiveLayout
         ArgumentNullException.ThrowIfNull(folder);
         string path = Path.Combine([accountDirectory, .. folder.Path.Select(ArchiveNames.Folder)]);
         return Claim(path, FolderFile, new ArchivedFolder(folder.FullName), f => f.FullName == folder.FullName);
+    }
+
+    /// <summary>The server messages of an archive folder whose mails were moved to another one.</summary>
+    public static IReadOnlyList<MovedMessage> GetMoved(string folderDirectory) => ReadIfExists<List<MovedMessage>>(Path.Combine(folderDirectory, MovedFile)) ?? [];
+
+    /// <summary>Adds server messages whose mails leave an archive folder.</summary>
+    public static void AddMoved(string folderDirectory, IEnumerable<MovedMessage> messages)
+    {
+        IReadOnlyList<MovedMessage> known = GetMoved(folderDirectory);
+        MovedMessage[] all = [.. known.Union(messages)];
+        if (all.Length > known.Count)
+        {
+            JsonFile.WriteAtomically(Path.Combine(folderDirectory, MovedFile), all);
+        }
     }
 
     /// <summary>
