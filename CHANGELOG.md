@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.5.0 (unreleased)
+## v0.5.0 (2026-12-27)
 
 - New: the selection shows how much space the chosen mails save on the server, also as a share of the mailbox.
 - New: the space saved by archiving, permanent deletion and the server clean-up is shown in the result and below the account.
