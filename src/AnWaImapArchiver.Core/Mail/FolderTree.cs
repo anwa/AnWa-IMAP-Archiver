@@ -9,6 +9,14 @@ public static class FolderTree
         return [.. folders.OrderByDescending(f => f.Path[0].Equals("INBOX", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Path, Comparer<IReadOnlyList<string>>.Create(Compare))];
     }
 
+    /// <summary>True when the full name of a folder contains every word of a filter; an empty filter shows all folders.</summary>
+    public static bool Matches(string fullName, string filter)
+    {
+        ArgumentNullException.ThrowIfNull(fullName);
+        ArgumentNullException.ThrowIfNull(filter);
+        return filter.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => fullName.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+    }
+
     /// <summary>True for a folder itself and for everything below it.</summary>
     public static bool StartsWith(IReadOnlyList<string> path, IReadOnlyList<string> start)
     {

@@ -47,6 +47,7 @@ public partial class MainWindow : ChromeWindow
         _configuration = configuration;
         _logger = logger;
         InitializeComponent();
+        model.Browser.FolderFilter = settings.Load().FolderFilter ?? string.Empty;
         DataContext = model;
         Subtitle = $"v{AppVersion.Current}";
         PaneLayout.Attach(this, settings, "Browser", AccountsColumn, FoldersColumn, MessagesColumn, ContentColumn);
@@ -62,6 +63,7 @@ public partial class MainWindow : ChromeWindow
         Closed += (_, _) =>
         {
             theme.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+            SaveChoice(s => s.FolderFilter = model.Browser.FolderFilter);
             _ = model.Browser.CloseAsync();
             model.StopReadingMailboxes();
             attachments.Clear();
@@ -330,12 +332,15 @@ public partial class MainWindow : ChromeWindow
             return;
         }
 
+        AppSettings last = _settings.Load();
         var window = new MoveWindow(scope, archive: false, [.. _model.Accounts.Select(a => new MoveAccount(a.Name, a.Identity, a))], [.. selection.Select(s => new MoveSource(account.Identity, s))],
-            _model.Browser.HasWholeFolders, _settings.Load().LastServerTarget, (target, cancellation) => _model.GetFoldersAsync(target.Account!, cancellation))
+            _model.Browser.HasWholeFolders, last.LastServerTarget, last.TargetFilter, (target, cancellation) => _model.GetFoldersAsync(target.Account!, cancellation))
         { Owner = this };
-        if (window.ShowDialog() == true && window.TargetAccount?.Account is { } target)
+        bool confirmed = window.ShowDialog() == true;
+        SaveChoice(s => s.TargetFilter = window.FolderFilter);
+        if (confirmed && window.TargetAccount?.Account is { } target)
         {
-            SaveTarget(s => s.LastServerTarget = window.Target);
+            SaveChoice(s => s.LastServerTarget = window.Target);
             await _model.MoveOnServerAsync(selection, target, window.TargetFolder, window.NewFolder, window.KeepFolders);
         }
     }
@@ -348,25 +353,28 @@ public partial class MainWindow : ChromeWindow
             return;
         }
 
+        AppSettings last = _settings.Load();
         var window = new MoveWindow(scope, archive: true, [.. _model.ArchiveAccounts.Select(a => new MoveAccount(a.Name, a.Identity, null))],
             [.. selection.Select(s => new MoveSource(s.Folder.AccountIdentity, new MailSelection(ArchiveMove.ToMailFolder(s.Folder), null, null, s.IsWholeFolder)))],
-            _model.Browser.HasWholeFolders, _settings.Load().LastArchiveTarget, (target, cancellation) => Task.Run(() => ArchiveMove.GetTargets(archive, target.Identity), cancellation))
+            _model.Browser.HasWholeFolders, last.LastArchiveTarget, last.TargetFilter, (target, cancellation) => Task.Run(() => ArchiveMove.GetTargets(archive, target.Identity), cancellation))
         { Owner = this };
-        if (window.ShowDialog() == true && window.TargetAccount is { } target)
+        bool confirmed = window.ShowDialog() == true;
+        SaveChoice(s => s.TargetFilter = window.FolderFilter);
+        if (confirmed && window.TargetAccount is { } target)
         {
-            SaveTarget(s => s.LastArchiveTarget = window.Target);
+            SaveChoice(s => s.LastArchiveTarget = window.Target);
             await _model.MoveInArchiveAsync(selection, new ArchiveTarget(new ArchivedAccount(target.Identity, target.Name), window.TargetFolder, window.NewFolder), window.KeepFolders);
         }
     }
 
-    /// <summary>The next move starts with the same target.</summary>
-    private void SaveTarget(Action<AppSettings> change)
+    /// <summary>Keeps a filter or a target for the next time.</summary>
+    private void SaveChoice(Action<AppSettings> change)
     {
         AppSettings settings = _settings.Load();
         change(settings);
         if (!_settings.Save(settings))
         {
-            _logger.LogWarning("The last target could not be saved.");
+            _logger.LogWarning("The last filter or target could not be saved.");
         }
     }
 

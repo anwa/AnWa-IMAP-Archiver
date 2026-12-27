@@ -21,6 +21,8 @@
             <ComboBox x:Name="AccountBox" Margin="0,12,0,0" DisplayMemberPath="Name" SelectionChanged="OnAccountChanged"
                       materialDesign:HintAssist.Hint="Zielkonto" Style="{StaticResource MaterialDesignFloatingHintComboBox}" AutomationProperties.Name="Zielkonto" />
             <TextBlock x:Name="FoldersLabel" Margin="0,16,0,4" Style="{StaticResource AnWaSoft.Text.Muted}" Text="Zielordner" TextWrapping="Wrap" />
+            <TextBox x:Name="FilterBox" Margin="0,0,0,8" TextChanged="OnFilterChanged" materialDesign:HintAssist.Hint="Ordner filtern"
+                     materialDesign:TextFieldAssist.HasClearButton="True" Style="{StaticResource MaterialDesignFloatingHintTextBox}" AutomationProperties.Name="Ordner filtern" />
             <ListBox x:Name="FolderList" Height="230" HorizontalContentAlignment="Stretch" SelectionChanged="OnOptionChanged"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Zielordner">
                 <ListBox.ItemTemplate>

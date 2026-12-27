@@ -50,6 +50,11 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Last target of a move selected again
 - [ ] Tested by the user with the real archive
 
+## M8 – Folder filter (`feature/folder-filter`, v0.8.0)
+
+- [x] Remembered filters for the folder list and for the target folders of a move
+- [ ] Tested by the user with real accounts
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

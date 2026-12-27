@@ -26,7 +26,8 @@ public sealed record IndexedMessage(
     string Recipients);
 
 /// <summary>A search. Empty text finds all messages.</summary>
-public sealed record SearchRequest(string Text = "", string? AccountIdentity = null, long? FolderId = null, bool OnlyWithAttachments = false, int Limit = 500);
+public sealed record SearchRequest(string Text = "", string? AccountIdentity = null, long? FolderId = null, bool OnlyWithAttachments = false, int Limit = 500,
+    IReadOnlyCollection<long>? FolderIds = null);
 
 /// <summary>Matches, newest first and at most <see cref="SearchRequest.Limit"/>, and the number of all matches.</summary>
 public sealed record SearchResult(IReadOnlyList<IndexedMessage> Messages, int TotalCount);
@@ -263,6 +264,12 @@ public sealed class ArchiveIndex
         {
             conditions.Add("m.folder_id = $folder");
             parameters.Add(("$folder", request.FolderId));
+        }
+
+        if (request.FolderIds is not null)
+        {
+            conditions.Add("m.folder_id IN (SELECT value FROM json_each($folders))");
+            parameters.Add(("$folders", $"[{string.Join(',', request.FolderIds)}]"));
         }
 
         if (request.OnlyWithAttachments)

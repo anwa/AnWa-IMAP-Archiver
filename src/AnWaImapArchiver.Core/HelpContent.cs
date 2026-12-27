@@ -30,6 +30,7 @@ public static class HelpContent
             Point("Lesen ändert nichts auf dem Server, auch nicht den Gelesen-Status."),
             Point("Ein Klick auf eine Spaltenüberschrift sortiert, zum Beispiel nach Größe. Die Größen enthalten die Anhänge."),
             Point("Die Filter begrenzen auf Größe, Datum, „Mit Anhang“, „Ungelesen“ und „Nicht archiviert“."),
+            Point("„Ordner filtern“ zeigt nur Ordner, deren Name alle eingegebenen Wörter enthält. Der Filter bleibt auch nach einem Neustart; das Kreuz im Feld hebt ihn auf. „Gefilterte Ordner“ steht dann nur für die angezeigten Ordner. Was in ausgeblendeten Ordnern ausgewählt ist, bleibt ausgewählt und steht unter der Mailliste."),
             Point("Das Suchfeld filtert sofort. Auf dem Server durchsucht erst „Volltext“ oder die Eingabetaste auch den Text der Mails; im Archiv ist der Text immer dabei."),
             Point("Bilder aus dem Internet werden erst nach „Bilder laden“ geholt, weil Absender sonst sehen, dass die Mail gelesen wurde."),
         ]),
@@ -49,7 +50,7 @@ public static class HelpContent
         [
             Text("„Verschieben…“ bringt ausgewählte Mails und Ordner auf dem Server in einen anderen Ordner oder in ein anderes Konto. In der Ansicht „Archiv“ geht dasselbe mit den archivierten Mails. Server und Archiv sind dabei getrennt: Verschoben wird nur dort, wo du gerade bist."),
             Step(1, "Mails oder Ordner auswählen. Rechtsklick auf einen Ordner und „Mit Unterordnern auswählen“ nimmt alles darunter mit."),
-            Step(2, "„Verschieben…“ wählen, dann Zielkonto und Zielordner. Ein neuer Unterordner lässt sich gleich benennen. Beim nächsten Mal ist das letzte Ziel schon ausgewählt."),
+            Step(2, "„Verschieben…“ wählen, dann Zielkonto und Zielordner. Ein neuer Unterordner lässt sich gleich benennen. Beim nächsten Mal sind das letzte Ziel und der Ordnerfilter noch eingestellt."),
             Point("Mit „Ganze Ordner als Unterordner verschieben“ zieht der Ordner selbst um. Ohne den Haken kommen nur seine Mails in den Zielordner."),
             Point("Auf dem Server wird zwischen zwei Konten jede Mail kopiert, zur Prüfung noch einmal geladen und erst dann am alten Platz gelöscht. Das dauert bei vielen Mails."),
             Point("Posteingang und Systemordner bleiben immer stehen, ebenso Ordner mit neuen Mails oder nicht ausgewählten Unterordnern."),
