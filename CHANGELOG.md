@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.4.0 (unreleased)
+## v0.4.0 (2026-12-27)
 
 - New: the account list shows the number of folders and mails and the size of every mailbox on the server, and the sum of all accounts.
 
