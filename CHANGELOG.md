@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.6.0 (unreleased)
+## v0.6.0 (2026-12-27)
 
 - New: selected mails and folders can be moved on the server to another folder or another account, also into a new folder. Between accounts a mail is deleted at its old place only after its copy was loaded again and compared.
 - New: a right click on highlighted mails or folders opens a menu to select them, folders also with their subfolders. Several folders can be highlighted at once.
