@@ -244,10 +244,10 @@
                             <ListBox.ContextMenu>
                                 <ContextMenu Opened="OnSelectionMenuOpened">
                                     <MenuItem Header="Auswählen" Click="OnFolderSelectClick" />
-                                    <MenuItem Header="Mit Unterordnern auswählen" Click="OnFolderSelectTreeClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Mit Unterordnern auswählen" Click="OnFolderSelectTreeClick" />
                                     <MenuItem Header="Nicht mehr auswählen" Click="OnFolderDeselectClick" />
                                     <Separator />
-                                    <MenuItem Header="Ausgewählte verschieben…" Tag="Selection" Click="OnMoveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Ausgewählte verschieben…" Tag="Selection" Click="OnMoveSelectionClick" />
                                     <MenuItem Header="Ausgewählte archivieren…" Tag="Selection" Click="OnArchiveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
                                     <MenuItem Header="Ausgewählte endgültig löschen…" Tag="Selection" Click="OnDeleteSelectionClick" />
                                 </ContextMenu>
@@ -329,8 +329,7 @@
                                             Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
                                             ToolTip="Ausgewählte Mails ins Archiv verschieben" />
                                     <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnMoveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Verschieben…"
-                                            Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
-                                            ToolTip="Ausgewählte Mails und Ordner auf dem Server in einen anderen Ordner oder ein anderes Konto verschieben" />
+                                            ToolTip="Ausgewählte Mails und Ordner in einen anderen Ordner oder ein anderes Konto verschieben" />
                                     <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnDeleteSelectionClick" IsEnabled="{Binding HasSelection}"
                                             Content="Endgültig löschen…" ToolTip="Ausgewählte Mails nach einer Rückfrage löschen" />
                                 </WrapPanel>
@@ -376,7 +375,7 @@
                                     <MenuItem Header="Auswählen" InputGestureText="Leertaste" Click="OnMailSelectClick" />
                                     <MenuItem Header="Nicht mehr auswählen" Click="OnMailDeselectClick" />
                                     <Separator />
-                                    <MenuItem Header="Ausgewählte verschieben…" Tag="Selection" Click="OnMoveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Ausgewählte verschieben…" Tag="Selection" Click="OnMoveSelectionClick" />
                                     <MenuItem Header="Ausgewählte archivieren…" Tag="Selection" Click="OnArchiveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
                                     <MenuItem Header="Ausgewählte endgültig löschen…" Tag="Selection" Click="OnDeleteSelectionClick" />
                                 </ContextMenu>

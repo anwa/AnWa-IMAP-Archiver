@@ -66,6 +66,7 @@ public partial class App : Application
         builder.Services.AddSingleton<ServerMove>();
         builder.Services.AddSingleton<ArchiveRunner>();
         builder.Services.AddSingleton<ArchiveMaintenance>();
+        builder.Services.AddSingleton<ArchiveMove>();
         builder.Services.AddSingleton<ServerCleanup>();
         // Another data folder of Thunderbird can be configured, for example for a portable version or for tests.
         builder.Services.AddSingleton(new ThunderbirdCache(builder.Configuration["ThunderbirdDirectory"] is { Length: > 0 } directory ? directory : ThunderbirdCache.DefaultRoot));

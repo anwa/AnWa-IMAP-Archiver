@@ -316,19 +316,57 @@ public partial class MainWindow : ChromeWindow
 
     private async void OnMoveSelectionClick(object sender, RoutedEventArgs e)
     {
-        IReadOnlyList<MailSelection> selection = _model.Browser.GetServerSelection();
         (int mails, long size, _, int folders) = _model.Browser.GetSelectionTotals();
+        string scope = $"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}";
+        if (!_model.Browser.IsServer)
+        {
+            await MoveInArchiveAsync(scope);
+            return;
+        }
+
+        IReadOnlyList<MailSelection> selection = _model.Browser.GetServerSelection();
         if (selection.Count == 0 || _model.SelectedAccount?.Account is not { } account)
         {
             return;
         }
 
-        var window = new MoveWindow($"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}", account, _model.Accounts, selection,
-            _model.Browser.HasWholeFolders, _model.GetFoldersAsync)
+        var window = new MoveWindow(scope, archive: false, [.. _model.Accounts.Select(a => new MoveAccount(a.Name, a.Identity, a))], [.. selection.Select(s => new MoveSource(account.Identity, s))],
+            _model.Browser.HasWholeFolders, _settings.Load().LastServerTarget, (target, cancellation) => _model.GetFoldersAsync(target.Account!, cancellation))
+        { Owner = this };
+        if (window.ShowDialog() == true && window.TargetAccount?.Account is { } target)
+        {
+            SaveTarget(s => s.LastServerTarget = window.Target);
+            await _model.MoveOnServerAsync(selection, target, window.TargetFolder, window.NewFolder, window.KeepFolders);
+        }
+    }
+
+    private async Task MoveInArchiveAsync(string scope)
+    {
+        IReadOnlyList<ArchiveSelection> selection = _model.Browser.GetArchiveFolders();
+        if (selection.Count == 0 || _model.Archive is not { } archive)
+        {
+            return;
+        }
+
+        var window = new MoveWindow(scope, archive: true, [.. _model.ArchiveAccounts.Select(a => new MoveAccount(a.Name, a.Identity, null))],
+            [.. selection.Select(s => new MoveSource(s.Folder.AccountIdentity, new MailSelection(ArchiveMove.ToMailFolder(s.Folder), null, null, s.IsWholeFolder)))],
+            _model.Browser.HasWholeFolders, _settings.Load().LastArchiveTarget, (target, cancellation) => Task.Run(() => ArchiveMove.GetTargets(archive, target.Identity), cancellation))
         { Owner = this };
         if (window.ShowDialog() == true && window.TargetAccount is { } target)
         {
-            await _model.MoveOnServerAsync(selection, target, window.TargetFolder, window.NewFolder, window.KeepFolders);
+            SaveTarget(s => s.LastArchiveTarget = window.Target);
+            await _model.MoveInArchiveAsync(selection, new ArchiveTarget(new ArchivedAccount(target.Identity, target.Name), window.TargetFolder, window.NewFolder), window.KeepFolders);
+        }
+    }
+
+    /// <summary>The next move starts with the same target.</summary>
+    private void SaveTarget(Action<AppSettings> change)
+    {
+        AppSettings settings = _settings.Load();
+        change(settings);
+        if (!_settings.Save(settings))
+        {
+            _logger.LogWarning("The last target could not be saved.");
         }
     }
 

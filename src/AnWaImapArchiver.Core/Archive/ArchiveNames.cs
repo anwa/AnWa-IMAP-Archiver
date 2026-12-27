@@ -39,6 +39,20 @@ public static partial class ArchiveNames
             : null;
     }
 
+    /// <summary>
+    /// The name of a file after a move to another folder. Its number belongs to the old folder and is replaced by zeros,
+    /// which no server uses. A <paramref name="number"/> above 1 makes the name unique.
+    /// </summary>
+    public static string MovedFile(string fileName, int number)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        string suffix = number > 1 ? $" ({number})" : string.Empty;
+        Match match = MessageFilePattern().Match(fileName);
+        return match.Success
+            ? $"{fileName[..match.Index]}{suffix}_0-0_{match.Groups[3].Value}.eml"
+            : Path.GetFileNameWithoutExtension(fileName) + suffix + Path.GetExtension(fileName);
+    }
+
     /// <summary>A name of a server folder or account as a valid Windows folder name.</summary>
     public static string Folder(string name)
     {

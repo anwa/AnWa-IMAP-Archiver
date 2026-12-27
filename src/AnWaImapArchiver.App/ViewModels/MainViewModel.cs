@@ -22,7 +22,7 @@ namespace AnWaImapArchiver.ViewModels;
 /// time; the properties are changed on the UI thread only.
 /// </summary>
 public sealed class MainViewModel(ISettingsService settings, AccountStore accountStore, ICredentialStore credentials, IUserDataLocation userData,
-    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ServerMove move, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
+    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ServerMove move, ArchiveMove archiveMove, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
 {
     private List<MailAccount> _accounts = [];
     private List<ArchivedAccount> _archivedAccounts = [];
@@ -336,22 +336,47 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             var progress = new Progress<ArchiveProgress>(p => ShowProgress($"Ordner {p.FolderNumber} von {p.FolderCount}: {p.Folder} – {p.Done:N0} von {p.Total:N0} Mails", p.Done, p.Total));
             MoveResult result = await move.MoveAsync(account, password, selection, new MoveTarget(target, targetPassword, folder, newFolder), keepFolders, progress, cancellation);
             string where = same ? string.Empty : $" nach „{target.Name}“";
-            string folders = result.FoldersMoved switch { 0 => string.Empty, 1 => "1 Ordner", _ => $"{result.FoldersMoved:N0} Ordner" };
-            string what = result.Moved == 0 && folders.Length > 0 ? folders : Format.Mails(result.Moved) + (folders.Length > 0 ? $" und {folders}" : string.Empty);
             if (result.Moved + result.FoldersMoved > 0)
             {
-                Post(() => SaveChange(account.Id, (same ? string.Empty : Format.Saved(result.Bytes)) + $"{what}{where} verschoben", result.IsComplete));
+                Post(() => SaveChange(account.Id, (same ? string.Empty : Format.Saved(result.Bytes)) + $"{MovedText(result)}{where} verschoben", result.IsComplete));
             }
 
-            return () => ShowBanner(result.IsComplete ? StatusKind.Ok : StatusKind.Warning,
-                $"{what}{where} verschoben" + (result.Cancelled ? " – abgebrochen" : string.Empty),
-                string.Join(Environment.NewLine, new[] { same || result.Bytes == 0 ? string.Empty : $"In „{account.Name}“ {Format.Size(result.Bytes)} eingespart." }
-                    .Concat(result.Kept > 0 ? [$"{Format.Mails(result.Kept)} blieben am alten Platz."] : []).Concat(result.Problems).Where(l => l.Length > 0)));
+            return () => ShowMoved(result, where, same || result.Bytes == 0 ? string.Empty : $"In „{account.Name}“ {Format.Size(result.Bytes)} eingespart.");
         });
         MailAccount[] changed = [.. new[] { account, target }.DistinctBy(a => a.Id)];
         ForgetServer(changed);
         await ReloadAsync();
         ReadMailboxes(changed);
+    }
+
+    /// <summary>The mailboxes of the archive and the configured accounts, which can become part of it.</summary>
+    public IReadOnlyList<ArchivedAccount> ArchiveAccounts =>
+        [.. _accounts.Select(a => new ArchivedAccount(a.Identity, a.Name)).Concat(_archivedAccounts).DistinctBy(a => a.Identity).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>Moves the selected mails in the archive to another folder or account.</summary>
+    public async Task MoveInArchiveAsync(IReadOnlyList<ArchiveSelection> selection, ArchiveTarget target, bool keepFolders)
+    {
+        if (Archive is not { } archive)
+        {
+            return;
+        }
+
+        await RunAsync("Mails werden im Archiv verschoben", cancellation =>
+        {
+            MoveResult result = archiveMove.Move(archive, selection, target, keepFolders, MaintenanceProgress(), cancellation);
+            return Task.FromResult<Action>(() => ShowMoved(result, " im Archiv", string.Empty));
+        });
+        await ReloadAsync();
+    }
+
+    private void ShowMoved(MoveResult result, string where, string detail) => ShowBanner(result.IsComplete ? StatusKind.Ok : StatusKind.Warning,
+        $"{MovedText(result)}{where} verschoben" + (result.Cancelled ? " – abgebrochen" : string.Empty),
+        string.Join(Environment.NewLine, new[] { detail, result.Kept > 0 ? $"{Format.Mails(result.Kept)} blieben am alten Platz." : string.Empty }.Concat(result.Problems).Where(l => l.Length > 0)));
+
+    private static string MovedText(MoveResult result)
+    {
+        string folders = result.FoldersMoved switch { 0 => string.Empty, 1 => "1 Ordner", _ => $"{result.FoldersMoved:N0} Ordner" };
+        return result.Moved == 0 && folders.Length > 0 ? folders : Format.Mails(result.Moved) + (folders.Length > 0 ? $" und {folders}" : string.Empty);
     }
 
     /// <summary>Permanently deletes the selected mails on the server.</summary>

@@ -39,6 +39,8 @@ public sealed class TestArchive : IDisposable
 
     public ArchiveMaintenance Maintenance { get; } = new(NullLogger<ArchiveMaintenance>.Instance);
 
+    public ArchiveMove ArchiveMove { get; } = new(NullLogger<ArchiveMove>.Instance);
+
     public string[] Files => Directory.GetFiles(Root, "*.eml", SearchOption.AllDirectories);
 
     public static MailAccount AccountFor(FakeImapServer server) => new()
