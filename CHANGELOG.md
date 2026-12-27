@@ -2,6 +2,10 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.8.0 (unreleased)
+
+- New: filters for the folder list and for the target folders in the dialog for moving. Both are remembered. The row above the folders then stands for the filtered folders only.
+
 ## v0.7.0 (2026-12-27)
 
 - New: selected mails and folders can also be moved in the archive, to other folders and accounts. The files are not changed, and the server still knows them as archived.

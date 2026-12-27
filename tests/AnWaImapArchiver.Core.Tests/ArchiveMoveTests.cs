@@ -139,6 +139,31 @@ public sealed class ArchiveMoveTests : IDisposable
         Assert.True(_test.Open().Index.NeedsRebuild);
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("  ", true)]
+    [InlineData("projekt", true)]
+    [InlineData("2024 arb", true)]
+    [InlineData("arbeit/pro", true)]
+    [InlineData("arbeit 2025", false)]
+    public void Folder_filter_needs_every_word_in_the_full_name(string filter, bool matches) =>
+        Assert.Equal(matches, FolderTree.Matches("Arbeit/Projekte/2024", filter));
+
+    [Fact]
+    public async Task Search_can_be_limited_to_several_folders()
+    {
+        _test.Inbox.Add("Eins");
+        _test.Server.Add("A").Add("Zwei");
+        _test.Server.Add("B").Add("Drei");
+        await _test.RunAsync();
+        long[] folders = [.. _test.Archive.Index.GetFolders().Where(f => f.FullName != "INBOX").Select(f => f.Id)];
+
+        SearchResult found = _test.Archive.Index.Search(new SearchRequest(FolderIds: folders, Limit: 1));
+
+        Assert.Equal((1, 2), (found.Messages.Count, found.TotalCount));
+        Assert.Equal(0, _test.Archive.Index.Search(new SearchRequest("Eins", FolderIds: folders)).TotalCount);
+    }
+
     [Fact]
     public void Last_target_is_the_new_folder_or_the_one_above_it()
     {

@@ -13,16 +13,16 @@ using Microsoft.Data.Sqlite;
 
 namespace AnWaImapArchiver.Windows;
 
-/// <summary>A target in the dialog: a folder of the server, or null for the top level.</summary>
-public sealed class MoveFolderItem(MailFolder? folder)
+/// <summary>A target in the dialog: a folder, or null for the top level. A filtered list is flat and shows full names.</summary>
+public sealed class MoveFolderItem(MailFolder? folder, bool isFlat = false)
 {
     public MailFolder? Folder { get; } = folder;
 
-    public string Name { get; } = folder?.Path[^1] ?? "Oberste Ebene";
+    public string Name { get; } = (isFlat ? folder?.FullName : folder?.Path[^1]) ?? "Oberste Ebene";
 
     public PackIconKind Icon { get; } = folder is null ? PackIconKind.EmailMultipleOutline : BrowserViewModel.IconFor(folder.Role);
 
-    public Thickness Indent { get; } = new(folder is null ? 0 : (folder.Path.Count - 1) * 16, 0, 0, 0);
+    public Thickness Indent { get; } = new(folder is null || isFlat ? 0 : (folder.Path.Count - 1) * 16, 0, 0, 0);
 }
 
 /// <summary>An account that can take mails; <c>Account</c> is null for a mailbox of the archive.</summary>
@@ -43,10 +43,11 @@ public partial class MoveWindow : ChromeWindow
     private readonly IReadOnlyList<MoveSource> _sources;
     private readonly LastTarget? _last;
     private readonly Func<MoveAccount, CancellationToken, Task<IReadOnlyList<MailFolder>>> _loadFolders;
+    private IReadOnlyList<MailFolder>? _folders;
     private CancellationTokenSource _loading = new();
 
-    /// <summary><paramref name="keepFolders"/> is the first state of the option for whole folders, <paramref name="last"/> the first target.</summary>
-    public MoveWindow(string scope, bool archive, IReadOnlyList<MoveAccount> accounts, IReadOnlyList<MoveSource> sources, bool keepFolders, LastTarget? last,
+    /// <summary><paramref name="keepFolders"/> is the first state of the option for whole folders, <paramref name="last"/> the first target, <paramref name="filter"/> the first filter.</summary>
+    public MoveWindow(string scope, bool archive, IReadOnlyList<MoveAccount> accounts, IReadOnlyList<MoveSource> sources, bool keepFolders, LastTarget? last, string? filter,
         Func<MoveAccount, CancellationToken, Task<IReadOnlyList<MailFolder>>> loadFolders)
     {
         _archive = archive;
@@ -57,6 +58,7 @@ public partial class MoveWindow : ChromeWindow
         InitializeComponent();
         Title = archive ? "Im Archiv verschieben" : "Auf dem Server verschieben";
         ScopeText.Text = scope;
+        FilterBox.Text = filter ?? string.Empty;
         bool folders = sources.Any(s => ServerMove.MovesAsFolder(s.Selection));
         KeepBox.Visibility = folders ? Visibility.Visible : Visibility.Collapsed;
         KeepBox.IsChecked = folders && keepFolders;
@@ -65,6 +67,8 @@ public partial class MoveWindow : ChromeWindow
         Loaded += (_, _) => AccountBox.SelectedItem = accounts.FirstOrDefault(a => a.Identity == last?.Identity) ?? accounts.FirstOrDefault(a => a.Identity == sources[0].Identity);
         Update();
     }
+
+    public string FolderFilter => FilterBox.Text;
 
     public MoveAccount? TargetAccount => AccountBox.SelectedItem as MoveAccount;
 
@@ -82,6 +86,7 @@ public partial class MoveWindow : ChromeWindow
         await _loading.CancelAsync();
         var loading = new CancellationTokenSource();
         _loading = loading;
+        _folders = null;
         FolderList.ItemsSource = null;
         Update();
         if (TargetAccount is not { } account)
@@ -95,14 +100,10 @@ public partial class MoveWindow : ChromeWindow
             IReadOnlyList<MailFolder> folders = await _loadFolders(account, loading.Token);
             if (!loading.IsCancellationRequested)
             {
-                MoveFolderItem[] items = [new MoveFolderItem(null), .. folders.Select(f => new MoveFolderItem(f))];
-                FolderList.ItemsSource = items;
+                _folders = folders;
                 FoldersLabel.Text = "Zielordner";
-                if (_last?.Identity == account.Identity && (_last.Path.Count + (_last.NewFolder?.Length ?? 0) == 0 ? items[0] : items.FirstOrDefault(i => i.Folder is not null && i.Folder == _last.Find(folders))) is { } item)
-                {
-                    FolderList.SelectedItem = item;
-                    FolderList.ScrollIntoView(item);
-                }
+                MailFolder? folder = _last?.Identity == account.Identity ? _last.Find(folders) : null;
+                ShowFolders(folder, folder is not null || (_last?.Identity == account.Identity && _last.Path.Count == 0 && _last.NewFolder is null));
             }
         }
         catch (OperationCanceledException)
@@ -115,6 +116,28 @@ public partial class MoveWindow : ChromeWindow
             {
                 FoldersLabel.Text = ex.Message;
             }
+        }
+    }
+
+    /// <summary>Shows the folders that match the filter, and always the chosen one, so that the target is never hidden.</summary>
+    private void ShowFolders(MailFolder? chosen, bool hasChoice)
+    {
+        bool filtered = !string.IsNullOrWhiteSpace(FolderFilter);
+        MoveFolderItem[] items = [new MoveFolderItem(null), .. _folders!.Where(f => f == chosen || FolderTree.Matches(f.FullName, FolderFilter)).Select(f => new MoveFolderItem(f, filtered))];
+        FolderList.ItemsSource = items;
+        if (hasChoice && items.FirstOrDefault(i => i.Folder == chosen) is { } item)
+        {
+            FolderList.SelectedItem = item;
+            FolderList.ScrollIntoView(item);
+        }
+    }
+
+    private void OnFilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (_folders is not null)
+        {
+            var selected = FolderList.SelectedItem as MoveFolderItem;
+            ShowFolders(selected?.Folder, selected is not null);
         }
     }
 

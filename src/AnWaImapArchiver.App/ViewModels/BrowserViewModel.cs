@@ -189,6 +189,7 @@ public sealed class BrowserViewModel : Observable
     private readonly ICredentialStore _credentials;
     private readonly ILogger<BrowserViewModel> _logger;
     private readonly Dictionary<Guid, List<FolderItem>> _serverFolders = [];
+    private List<FolderItem> _allFolders = [];
     private AccountItem? _account;
     private MailArchive? _archive;
     private IReadOnlyDictionary<string, string> _accountNames = new Dictionary<string, string>();
@@ -213,6 +214,7 @@ public sealed class BrowserViewModel : Observable
     /// <summary>All folders of an account were read from the server.</summary>
     public event Action<Guid, MailboxTotals>? MailboxRead;
 
+    /// <summary>The folders that the filter shows, below a row for all of them.</summary>
     public ObservableCollection<FolderItem> Folders { get; } = [];
 
     public RowCollection Rows { get; } = [];
@@ -253,9 +255,38 @@ public sealed class BrowserViewModel : Observable
         {
             if (Set(ref field, value))
             {
-                ShowFolders([.. Folders.Where(f => !f.IsAll)], SelectedFolder);
+                ShowFolders(_allFolders, SelectedFolder);
             }
         }
+    }
+
+    /// <summary>Words that the shown folders have in their full name. Selected mails in hidden folders stay selected.</summary>
+    public string FolderFilter
+    {
+        get;
+        set
+        {
+            // Folders that are still loading are filtered when they are there.
+            if (Set(ref field, value) && _allFolders.Count > 0)
+            {
+                FolderItem? previous = SelectedFolder;
+                ShowFolders(_allFolders, previous);
+                if (SelectedFolder != previous)
+                {
+                    _serverMatches = null;
+                    _ = LoadRowsAsync(delay: true);
+                }
+            }
+        }
+    } = string.Empty;
+
+    private bool IsFiltered => !string.IsNullOrWhiteSpace(FolderFilter);
+
+    /// <summary>True when the filter hides every folder.</summary>
+    public bool HasNoMatch
+    {
+        get;
+        private set => Set(ref field, value);
     }
 
     public FolderItem? SelectedFolder
@@ -385,18 +416,23 @@ public sealed class BrowserViewModel : Observable
     private void ShowFolders(List<FolderItem> folders, FolderItem? select)
     {
         _updating = true;
+        _allFolders = folders;
+        FolderItem[] shown = [.. folders.Where(f => FolderTree.Matches(f.Name, FolderFilter))];
         Folders.Clear();
-        if (folders.Count > 0)
+        if (shown.Length > 0)
         {
-            Folders.Add(new FolderItem("Alle Ordner", 0, PackIconKind.EmailMultipleOutline, new FolderContents(new Dictionary<long, long>()), true, SelectionChanged) { Parts = folders });
-            foreach (FolderItem folder in SortFoldersBySize ? folders.OrderByDescending(f => f.Size) : folders.AsEnumerable())
+            Folders.Add(new FolderItem(IsFiltered ? "Gefilterte Ordner" : "Alle Ordner", 0, PackIconKind.EmailMultipleOutline, new FolderContents(new Dictionary<long, long>()), true, SelectionChanged) { Parts = shown });
+            foreach (FolderItem folder in SortFoldersBySize ? shown.OrderByDescending(f => f.Size) : shown.AsEnumerable())
             {
-                folder.IsFlat = SortFoldersBySize;
+                folder.IsFlat = SortFoldersBySize || IsFiltered;
                 Folders.Add(folder);
             }
         }
 
-        SelectedFolder = select is { IsAll: false } && Folders.Contains(select) ? select : Folders.FirstOrDefault();
+        // On the server one folder opens instead of a hidden one, because loading all mails can take a while.
+        SelectedFolder = select is { IsAll: false } && Folders.Contains(select) ? select
+            : (IsServer && select is not { IsAll: true } ? shown.FirstOrDefault(f => f.CanCheck) : null) ?? Folders.FirstOrDefault();
+        HasNoMatch = folders.Count > 0 && shown.Length == 0;
         _updating = false;
         UpdateSelection();
     }
@@ -633,7 +669,7 @@ public sealed class BrowserViewModel : Observable
         }
 
         Dictionary<long, FolderItem> parts = (folder.IsAll ? folder.Parts : [folder]).ToDictionary(f => f.ArchiveId!.Value);
-        var request = new SearchRequest(SearchText, _account?.Identity, folder.ArchiveId, false, MaxArchiveRows);
+        var request = new SearchRequest(SearchText, _account?.Identity, folder.ArchiveId, false, MaxArchiveRows, folder.IsAll && IsFiltered ? parts.Keys : null);
         return await Task.Run<(IReadOnlyList<MailRow>, int)>(() =>
         {
             SearchResult result = archive.Index.Search(request);
@@ -849,7 +885,8 @@ public sealed class BrowserViewModel : Observable
         set => SelectRows(View.Cast<MailRow>(), value == true);
     }
 
-    private IEnumerable<FolderItem> Parts => Folders.Where(f => !f.IsAll);
+    /// <summary>All folders, also those that the filter hides.</summary>
+    private IEnumerable<FolderItem> Parts => _allFolders;
 
     public void SelectRows(IEnumerable<MailRow> rows, bool selected)
     {
@@ -864,7 +901,7 @@ public sealed class BrowserViewModel : Observable
     /// <summary>Selects or deselects folders, on request with everything below them.</summary>
     public void SelectFolders(IReadOnlyList<FolderItem> folders, bool selected, bool withSubfolders = false)
     {
-        IEnumerable<FolderItem> chosen = folders.Any(f => f.IsAll) ? Parts
+        IEnumerable<FolderItem> chosen = folders.FirstOrDefault(f => f.IsAll) is { } all ? all.Parts
             : Parts.Where(p => folders.Contains(p) || (withSubfolders && folders.Any(f => f.Path.Count > 0 && f.Path.Count < p.Path.Count && p.Path.Take(f.Path.Count).SequenceEqual(f.Path))));
         foreach (FolderItem folder in chosen.Where(f => f.CanCheck))
         {
@@ -930,6 +967,12 @@ public sealed class BrowserViewModel : Observable
         SelectionText = folders == 0 ? "Nichts ausgewählt"
             : !IsServer || size == 0 ? $"{Format.Mails(mails)} ausgewählt, {Format.Size(size)}"
             : $"{Format.Mails(mails)} ausgewählt – spart {Format.Size(size)} auf dem Server ({Format.Share(size, total)} des Postfachs)";
+        int hidden = Parts.Where(f => f.Contents.State != false && !Folders.Contains(f)).Sum(f => f.Contents.Selected.Count);
+        if (hidden > 0)
+        {
+            SelectionText += $", davon {Format.Mails(hidden)} in ausgeblendeten Ordnern";
+        }
+
         Raise(nameof(VisibleChecked));
     }
 

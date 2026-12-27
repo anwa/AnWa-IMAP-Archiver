@@ -232,6 +232,14 @@
                             </Button>
                             <CheckBox Content="Größte zuerst" IsChecked="{Binding SortFoldersBySize}" VerticalAlignment="Center" />
                         </DockPanel>
+                        <TextBox DockPanel.Dock="Top" Margin="0,8,0,0"
+                                 Text="{Binding FolderFilter, UpdateSourceTrigger=PropertyChanged}"
+                                 materialDesign:HintAssist.Hint="Ordner filtern"
+                                 materialDesign:TextFieldAssist.HasClearButton="True"
+                                 Style="{StaticResource MaterialDesignFloatingHintTextBox}"
+                                 AutomationProperties.Name="Ordner filtern" />
+                        <TextBlock DockPanel.Dock="Top" Margin="0,12,0,0" Text="Kein Ordner passt zum Filter." TextWrapping="Wrap" Style="{StaticResource AnWaSoft.Text.Muted}"
+                                   Visibility="{Binding HasNoMatch, Converter={StaticResource BoolToVisibility}}" />
                         <ListBox x:Name="FolderList"
                                  ItemsSource="{Binding Folders}"
                                  SelectedItem="{Binding SelectedFolder}"

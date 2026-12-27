@@ -29,6 +29,12 @@ public sealed class AppSettings
     /// <summary>Root folder of the mail archive, or null until the user has chosen one.</summary>
     public string? ArchiveDirectory { get; set; }
 
+    /// <summary>Filter of the folder list, or null for all folders.</summary>
+    public string? FolderFilter { get; set; }
+
+    /// <summary>Filter of the target folders in the dialog for moving, or null for all folders.</summary>
+    public string? TargetFilter { get; set; }
+
     /// <summary>Where mails were last moved to on the server, or null before the first move.</summary>
     public LastTarget? LastServerTarget { get; set; }
 
