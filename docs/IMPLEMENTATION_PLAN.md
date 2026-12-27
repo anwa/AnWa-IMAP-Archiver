@@ -38,6 +38,12 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Space saved by the selection, and by the last run or deletion of every account
 - [ ] Tested by the user with real accounts
 
+## M6 – Moving on the server (`feature/move-mails`, v0.6.0)
+
+- [x] Selection of highlighted mails and folders through a context menu
+- [x] Moving mails and folders to other folders and accounts, with verification of every copy between accounts
+- [ ] Tested by the user with real accounts
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

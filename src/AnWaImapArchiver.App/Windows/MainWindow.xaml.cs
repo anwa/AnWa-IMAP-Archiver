@@ -214,6 +214,45 @@ public partial class MainWindow : ChromeWindow
         }
     }
 
+    /// <summary>As in other lists, a right click on a row that is not highlighted highlights only this row.</summary>
+    private void OnMailRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(MailGrid, source) is DataGridRow { IsSelected: false } row)
+        {
+            MailGrid.SelectedItem = row.Item;
+        }
+    }
+
+    /// <summary>The menu belongs to the highlighted rows; there is none on the headers and below the rows.</summary>
+    private void OnListMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        // The position is negative when the menu was opened with the keyboard.
+        bool onRow = e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement((ItemsControl)sender, source) is not null;
+        bool highlighted = sender == MailGrid ? MailGrid.SelectedItems.Count > 0 : FolderList.SelectedItems.Count > 0;
+        e.Handled = !highlighted || (e.CursorLeft >= 0 && !onRow);
+    }
+
+    private void OnSelectionMenuOpened(object sender, RoutedEventArgs e)
+    {
+        foreach (MenuItem item in ((ContextMenu)sender).Items.OfType<MenuItem>().Where(i => i.Tag is not null))
+        {
+            item.IsEnabled = _model.IsIdle && _model.Browser.HasSelection;
+        }
+    }
+
+    private void OnMailSelectClick(object sender, RoutedEventArgs e) => _model.Browser.SelectRows([.. MailGrid.SelectedItems.Cast<MailRow>()], true);
+
+    private void OnMailDeselectClick(object sender, RoutedEventArgs e) => _model.Browser.SelectRows([.. MailGrid.SelectedItems.Cast<MailRow>()], false);
+
+    private void OnFolderSelectClick(object sender, RoutedEventArgs e) => SelectFolders(true);
+
+    private void OnFolderSelectTreeClick(object sender, RoutedEventArgs e) => SelectFolders(true, withSubfolders: true);
+
+    private void OnFolderDeselectClick(object sender, RoutedEventArgs e) => SelectFolders(false);
+
+    private void SelectFolders(bool selected, bool withSubfolders = false) =>
+        _model.Browser.SelectFolders([.. FolderList.SelectedItems.Cast<FolderItem>()], selected, withSubfolders);
+
     private async void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && _model.Browser.IsServer)
@@ -272,6 +311,24 @@ public partial class MainWindow : ChromeWindow
         if (window.ShowDialog() == true)
         {
             await _model.ArchiveAsync(new ArchiveRequest(selection, window.DeleteOnServer, window.DeleteEmptyFolders));
+        }
+    }
+
+    private async void OnMoveSelectionClick(object sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<MailSelection> selection = _model.Browser.GetServerSelection();
+        (int mails, long size, _, int folders) = _model.Browser.GetSelectionTotals();
+        if (selection.Count == 0 || _model.SelectedAccount?.Account is not { } account)
+        {
+            return;
+        }
+
+        var window = new MoveWindow($"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}", account, _model.Accounts, selection,
+            _model.Browser.HasWholeFolders, _model.GetFoldersAsync)
+        { Owner = this };
+        if (window.ShowDialog() == true && window.TargetAccount is { } target)
+        {
+            await _model.MoveOnServerAsync(selection, target, window.TargetFolder, window.NewFolder, window.KeepFolders);
         }
     }
 

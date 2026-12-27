@@ -35,6 +35,9 @@ public sealed class FolderItem : Observable
     /// <summary>Last part of the path, shown in the tree.</summary>
     public string? TreeName { get; init; }
 
+    /// <summary>Names from the root to the folder on the server; empty for other rows.</summary>
+    public IReadOnlyList<string> Path { get; init; } = [];
+
     /// <summary>True in a list that is not sorted as a tree; it shows full names.</summary>
     public bool IsFlat { get; set; }
 
@@ -423,20 +426,20 @@ public sealed class BrowserViewModel : Observable
 
         MailboxSession session = _session;
         IReadOnlyList<MailFolder> all = await Task.Run(() => session.GetFoldersAsync(cancellation), cancellation);
-        MailFolder[] folders = [.. all.OrderByDescending(f => f.Role == FolderRole.Inbox).ThenBy(f => f.FullName, StringComparer.CurrentCultureIgnoreCase)];
+        IReadOnlyList<MailFolder> folders = FolderTree.Sort(all);
         MailArchive? archive = _archive;
         var result = new List<FolderItem>();
-        for (int i = 0; i < folders.Length; i++)
+        for (int i = 0; i < folders.Count; i++)
         {
             MailFolder folder = folders[i];
-            LoadText = $"Ordner {i + 1} von {folders.Length}: {folder.FullName}";
+            LoadText = $"Ordner {i + 1} von {folders.Count}: {folder.FullName}";
             ProgressUnknown = false;
-            ProgressValue = 100.0 * i / folders.Length;
+            ProgressValue = 100.0 * i / folders.Count;
             int depth = folder.Path.Count - 1;
             string name = folder.FullName;
             if (!folder.CanOpen)
             {
-                result.Add(new FolderItem(name, depth, PackIconKind.FolderOutline, new FolderContents(new Dictionary<long, long>()), false, SelectionChanged) { TreeName = folder.Path[^1] });
+                result.Add(new FolderItem(name, depth, PackIconKind.FolderOutline, new FolderContents(new Dictionary<long, long>()), false, SelectionChanged) { TreeName = folder.Path[^1], Path = folder.Path });
                 continue;
             }
 
@@ -450,6 +453,7 @@ public sealed class BrowserViewModel : Observable
             result.Add(new FolderItem(name, depth, IconFor(folder.Role), new FolderContents(contents.Sizes.ToDictionary(s => (long)s.Key, s => s.Value)), true, SelectionChanged)
             {
                 TreeName = folder.Path[^1],
+                Path = folder.Path,
                 Server = contents,
                 Archived = archived,
             });
@@ -458,7 +462,7 @@ public sealed class BrowserViewModel : Observable
         return result;
     }
 
-    private static PackIconKind IconFor(FolderRole role) => role switch
+    public static PackIconKind IconFor(FolderRole role) => role switch
     {
         FolderRole.Inbox => PackIconKind.InboxOutline,
         FolderRole.Junk => PackIconKind.EmailAlertOutline,
@@ -853,6 +857,22 @@ public sealed class BrowserViewModel : Observable
 
         SelectionChanged();
     }
+
+    /// <summary>Selects or deselects folders, on request with everything below them.</summary>
+    public void SelectFolders(IReadOnlyList<FolderItem> folders, bool selected, bool withSubfolders = false)
+    {
+        IEnumerable<FolderItem> chosen = folders.Any(f => f.IsAll) ? Parts
+            : Parts.Where(p => folders.Contains(p) || (withSubfolders && folders.Any(f => f.Path.Count > 0 && f.Path.Count < p.Path.Count && p.Path.Take(f.Path.Count).SequenceEqual(f.Path))));
+        foreach (FolderItem folder in chosen.Where(f => f.CanCheck))
+        {
+            folder.Contents.SelectAll(selected);
+        }
+
+        SelectionChanged();
+    }
+
+    /// <summary>True when folders themselves are selected, not only their mails.</summary>
+    public bool HasWholeFolders => Parts.Any(f => f.Contents.IsWhole);
 
     public void ClearSelection()
     {

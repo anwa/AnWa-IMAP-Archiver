@@ -22,7 +22,7 @@ namespace AnWaImapArchiver.ViewModels;
 /// time; the properties are changed on the UI thread only.
 /// </summary>
 public sealed class MainViewModel(ISettingsService settings, AccountStore accountStore, ICredentialStore credentials, IUserDataLocation userData,
-    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
+    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ServerMove move, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
 {
     private List<MailAccount> _accounts = [];
     private List<ArchivedAccount> _archivedAccounts = [];
@@ -309,6 +309,49 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         {
             ReadMailboxes(accounts);
         }
+    }
+
+    /// <summary>The folders of an account as they are on the server now, in the order of the folder list.</summary>
+    public Task<IReadOnlyList<MailFolder>> GetFoldersAsync(MailAccount account, CancellationToken cancellation) => Task.Run<IReadOnlyList<MailFolder>>(async () =>
+    {
+        string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
+        await using IMailConnection connection = await connector.ConnectAsync(account, password, cancellation);
+        return FolderTree.Sort(await connection.GetFoldersAsync(cancellation));
+    }, cancellation);
+
+    /// <summary>Moves the selected mails on the server to another folder or account.</summary>
+    public async Task MoveOnServerAsync(IReadOnlyList<MailSelection> selection, MailAccount target, string? folder, string? newFolder, bool keepFolders)
+    {
+        if (SelectedAccount?.Account is not { } account)
+        {
+            return;
+        }
+
+        await RunAsync("Mails werden verschoben", async cancellation =>
+        {
+            const string missing = "Für das Konto „{0}“ ist kein Passwort gespeichert.";
+            string password = credentials.Read(account.Id) ?? throw new MailException(string.Format(null, missing, account.Name));
+            string targetPassword = credentials.Read(target.Id) ?? throw new MailException(string.Format(null, missing, target.Name));
+            bool same = account.Identity == target.Identity;
+            var progress = new Progress<ArchiveProgress>(p => ShowProgress($"Ordner {p.FolderNumber} von {p.FolderCount}: {p.Folder} – {p.Done:N0} von {p.Total:N0} Mails", p.Done, p.Total));
+            MoveResult result = await move.MoveAsync(account, password, selection, new MoveTarget(target, targetPassword, folder, newFolder), keepFolders, progress, cancellation);
+            string where = same ? string.Empty : $" nach „{target.Name}“";
+            string folders = result.FoldersMoved switch { 0 => string.Empty, 1 => "1 Ordner", _ => $"{result.FoldersMoved:N0} Ordner" };
+            string what = result.Moved == 0 && folders.Length > 0 ? folders : Format.Mails(result.Moved) + (folders.Length > 0 ? $" und {folders}" : string.Empty);
+            if (result.Moved + result.FoldersMoved > 0)
+            {
+                Post(() => SaveChange(account.Id, (same ? string.Empty : Format.Saved(result.Bytes)) + $"{what}{where} verschoben", result.IsComplete));
+            }
+
+            return () => ShowBanner(result.IsComplete ? StatusKind.Ok : StatusKind.Warning,
+                $"{what}{where} verschoben" + (result.Cancelled ? " – abgebrochen" : string.Empty),
+                string.Join(Environment.NewLine, new[] { same || result.Bytes == 0 ? string.Empty : $"In „{account.Name}“ {Format.Size(result.Bytes)} eingespart." }
+                    .Concat(result.Kept > 0 ? [$"{Format.Mails(result.Kept)} blieben am alten Platz."] : []).Concat(result.Problems).Where(l => l.Length > 0)));
+        });
+        MailAccount[] changed = [.. new[] { account, target }.DistinctBy(a => a.Id)];
+        ForgetServer(changed);
+        await ReloadAsync();
+        ReadMailboxes(changed);
     }
 
     /// <summary>Permanently deletes the selected mails on the server.</summary>
@@ -622,9 +665,14 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
     {
         if (deleted > 0)
         {
-            bool? before = _accounts.FirstOrDefault(a => a.Id == id)?.LastRunOk;
-            SaveRun(id, !ok ? false : before is null ? null : true, $"{Format.Saved(bytes)}{Format.Mails(deleted)} vom Server gelöscht" + (ok ? string.Empty : ", unvollständig"));
+            SaveChange(id, $"{Format.Saved(bytes)}{Format.Mails(deleted)} vom Server gelöscht", ok);
         }
+    }
+
+    private void SaveChange(Guid id, string text, bool ok)
+    {
+        bool? before = _accounts.FirstOrDefault(a => a.Id == id)?.LastRunOk;
+        SaveRun(id, !ok ? false : before is null ? null : true, text + (ok ? string.Empty : ", unvollständig"));
     }
 
     private void SaveRun(Guid id, bool? ok, string text)

@@ -1,0 +1,41 @@
+<aw:ChromeWindow x:Class="AnWaImapArchiver.Windows.MoveWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:aw="https://anwa-soft.de/design/wpf"
+                 xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+                 xmlns:windows="clr-namespace:AnWaImapArchiver.Windows"
+                 Style="{StaticResource AppDialog}"
+                 Title="Auf dem Server verschieben"
+                 Width="600"
+                 SizeToContent="Height"
+                 WindowStartupLocation="CenterOwner">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource AnWaSoft.DialogButtonBar}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="Abbrechen" MinWidth="96" Margin="0,0,8,0" IsCancel="True" />
+                <Button x:Name="StartButton" Content="Verschieben" MinWidth="96" IsDefault="True" Click="OnStartClick" />
+            </StackPanel>
+        </Border>
+        <StackPanel Margin="{StaticResource AnWaSoft.Padding.Dialog}">
+            <TextBlock x:Name="ScopeText" Style="{StaticResource AnWaSoft.Text.Value}" TextWrapping="Wrap" />
+            <ComboBox x:Name="AccountBox" Margin="0,12,0,0" DisplayMemberPath="Name" SelectionChanged="OnAccountChanged"
+                      materialDesign:HintAssist.Hint="Zielkonto" Style="{StaticResource MaterialDesignFloatingHintComboBox}" AutomationProperties.Name="Zielkonto" />
+            <TextBlock x:Name="FoldersLabel" Margin="0,16,0,4" Style="{StaticResource AnWaSoft.Text.Muted}" Text="Zielordner" TextWrapping="Wrap" />
+            <ListBox x:Name="FolderList" Height="230" HorizontalContentAlignment="Stretch" SelectionChanged="OnOptionChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Zielordner">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type windows:MoveFolderItem}">
+                        <DockPanel Margin="{Binding Indent}">
+                            <materialDesign:PackIcon Kind="{Binding Icon}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBox x:Name="NewFolderBox" Margin="0,8,0,0" TextChanged="OnNameChanged" materialDesign:HintAssist.Hint="Neuer Unterordner darin (optional)"
+                     Style="{StaticResource MaterialDesignFloatingHintTextBox}" AutomationProperties.Name="Neuer Unterordner" />
+            <CheckBox x:Name="KeepBox" Margin="0,16,0,0" Content="Ganze Ordner als Unterordner verschieben" Click="OnOptionChanged" />
+            <TextBlock x:Name="ExplanationText" Margin="0,16,0,0" TextWrapping="Wrap" MinHeight="54" />
+        </StackPanel>
+    </DockPanel>
+</aw:ChromeWindow>

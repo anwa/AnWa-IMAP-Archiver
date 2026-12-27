@@ -10,9 +10,9 @@ namespace AnWaImapArchiver.Core.Archive;
 public sealed record DeletionResult(int Deleted, int FoldersDeleted, bool Cancelled, IReadOnlyList<string> Problems, long Bytes);
 
 /// <summary>
-/// The only code that changes the server. It deletes archived mails after it has verified their copy, mails that the
-/// user has chosen for permanent deletion, and empty folders when the user has asked for that. It also removes the
-/// subscriptions of folders that no longer exist.
+/// The only code that deletes on the server. It deletes archived mails after it has verified their copy, mails that
+/// <see cref="ServerMove"/> has copied and verified, mails that the user has chosen for permanent deletion, and empty
+/// folders when the user has asked for that. It also removes the subscriptions of folders that no longer exist.
 /// </summary>
 public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDeletion> logger)
 {
@@ -208,6 +208,14 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
 
         return Convert.ToHexStringLower(hash.Hash!) == indexed.Sha256;
     }
+
+    /// <summary>Deletes the originals of mails whose copy at the new place <see cref="ServerMove"/> has just verified.</summary>
+    internal Task DeleteMovedAsync(IMailConnection connection, Guid accountId, uint uidValidity, IReadOnlyList<uint> uids, long bytes) =>
+        DeleteAsync(connection, accountId, uidValidity, uids, bytes, "moved");
+
+    /// <summary>Deletes copies that <see cref="ServerMove"/> has just created and that differ from their original, which stays.</summary>
+    internal Task DeleteWrongCopiesAsync(IMailConnection connection, Guid accountId, uint uidValidity, IReadOnlyList<uint> uids) =>
+        DeleteAsync(connection, accountId, uidValidity, uids, 0, "wrongly copied");
 
     private async Task DeleteAsync(IMailConnection connection, Guid accountId, uint uidValidity, IReadOnlyList<uint> uids, long bytes, string reason)
     {

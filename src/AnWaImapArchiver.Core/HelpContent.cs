@@ -36,7 +36,7 @@ public static class HelpContent
         new("Mails archivieren",
         [
             Text("Archivieren bedeutet verschieben: Die Mail kommt ins Archiv und wird danach auf dem Server gelöscht."),
-            Step(1, "Ordner oder einzelne Mails anhaken. Die Leertaste hakt markierte Mails an."),
+            Step(1, "Ordner oder einzelne Mails anhaken. Mehrere Zeilen lassen sich mit Strg oder Umschalt markieren und per Rechtsklick auswählen; bei Mails geht auch die Leertaste."),
             Step(2, "„Archivieren…“ wählen. Für alle Mails eines Kontos gibt es links „Konto archivieren“, für alle Konten „Alle archivieren“."),
             Step(3, "Im Dialog die Haken prüfen und starten."),
             Point("„Löschen auf Server“ ist an. Ohne den Haken werden die Mails nur kopiert."),
@@ -44,6 +44,16 @@ public static class HelpContent
             Point("Eine Mail wird erst gelöscht, wenn ihre Kopie mit allen Anhängen im Archiv liegt und geprüft ist. Sonst bleibt sie auf dem Server."),
             Point("Ordner bleiben stehen, außer „Leere Ordner auf dem Server ebenfalls löschen“ ist angehakt. Posteingang und Systemordner bleiben immer."),
             Point("Ein abgebrochener Lauf macht beim nächsten Mal dort weiter."),
+        ]),
+        new("Mails und Ordner verschieben",
+        [
+            Text("„Verschieben…“ bringt ausgewählte Mails und Ordner auf dem Server in einen anderen Ordner oder in ein anderes Konto. Das Archiv ändert sich dabei nicht."),
+            Step(1, "Mails oder Ordner auswählen. Rechtsklick auf einen Ordner und „Mit Unterordnern auswählen“ nimmt alles darunter mit."),
+            Step(2, "„Verschieben…“ wählen, dann Zielkonto und Zielordner. Ein neuer Unterordner lässt sich gleich benennen."),
+            Point("Mit „Ganze Ordner als Unterordner verschieben“ zieht der Ordner selbst um. Ohne den Haken kommen nur seine Mails in den Zielordner."),
+            Point("Zwischen zwei Konten wird jede Mail kopiert, zur Prüfung noch einmal geladen und erst dann am alten Platz gelöscht. Das dauert bei vielen Mails."),
+            Point("Posteingang und Systemordner bleiben immer stehen, ebenso Ordner mit neuen Mails oder nicht ausgewählten Unterordnern."),
+            Point("Schon archivierte Mails gelten am neuen Platz als nicht archiviert. Beim nächsten Archivieren kommen sie noch einmal ins Archiv, dann unter dem neuen Ordner."),
         ]),
         new("Löschen und Server aufräumen",
         [

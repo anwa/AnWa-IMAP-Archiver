@@ -10,6 +10,8 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 - **Saved space**: the selection shows how much space the chosen mails save on the server, and the last result below the account names what was really saved.
 - **Archiving moves mails.** Everything, folders or single mails can be selected. With "Löschen auf Server", on by default, a mail is deleted on the server after its complete copy was verified; without it, mails are only copied. An interrupted run continues where it stopped.
 - **Folders stay on the server** unless the option to delete empty folders is switched on. The inbox and special folders always stay.
+- **Moving on the server**: selected mails and whole folders move to another folder or another account. Between accounts, a mail is deleted at its old place only after its copy was loaded again and compared with the original. The archive is not changed.
+- **Selection by right click**: a menu selects the highlighted mails or folders, folders also with their subfolders.
 - **Permanent deletion** of selected mails on the server or in the archive, after a confirmation.
 - **Open archive format.** Every mail is one `.eml` file with its original content, in folders like those on the server. Mails deleted on the server stay in the archive.
 - **Folder selection** per account for archiving a whole account. By default everything except junk and trash is archived; new folders are included automatically.
