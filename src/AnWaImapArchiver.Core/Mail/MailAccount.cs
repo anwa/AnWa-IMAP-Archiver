@@ -42,10 +42,10 @@ public sealed record MailAccount
     /// </summary>
     public IReadOnlyList<string>? ExcludedFolders { get; init; }
 
-    /// <summary>Time of the last archiving run that reached the server.</summary>
+    /// <summary>Time of the last archiving run or deletion that reached the server.</summary>
     public DateTimeOffset? LastRun { get; init; }
 
-    /// <summary>False when the last run failed or left mails behind; null before the first run.</summary>
+    /// <summary>False when the last run or deletion failed or left mails behind; null before the first archiving run.</summary>
     public bool? LastRunOk { get; init; }
 
     /// <summary>Result of the last run, for the account list.</summary>

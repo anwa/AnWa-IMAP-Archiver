@@ -262,7 +262,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         await RunAsync(request.DeleteOnServer ? "Mails werden ins Archiv verschoben" : "Mails werden ins Archiv kopiert", async cancellation =>
         {
             int added = 0, failed = 0, deleted = 0, folders = 0;
-            long bytes = 0;
+            long bytes = 0, saved = 0;
             var problems = new List<string>();
             for (int i = 0; i < accounts.Length; i++)
             {
@@ -278,11 +278,12 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
                     string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
                     ArchiveRunResult result = await runner.RunAsync(archive, account, password, request, progress, cancellation);
                     deleted += result.Deleted;
+                    saved += result.DeletedBytes;
                     folders += result.FoldersDeleted;
                     added += result.Added;
                     bytes += result.Bytes;
                     ok = result.IsComplete;
-                    text = (result.Added == 0 && ok ? "keine neuen Mails" : $"{Format.Mails(result.Added)} neu") + (result.Deleted > 0 ? $", {result.Deleted:N0} vom Server gelöscht" : string.Empty) + (ok ? string.Empty : ", unvollständig");
+                    text = Format.Saved(result.DeletedBytes) + (result.Added == 0 && ok ? "keine neuen Mails" : $"{Format.Mails(result.Added)} neu") + (result.Deleted > 0 ? $", {result.Deleted:N0} vom Server gelöscht" : string.Empty) + (ok ? string.Empty : ", unvollständig");
                     problems.AddRange(result.Problems.Select(p => $"{account.Name}: {p}"));
                 }
                 catch (Exception ex) when (ex is MailException or Win32Exception)
@@ -299,7 +300,7 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             return () => ShowBanner(problems.Count == 0 ? StatusKind.Ok : StatusKind.Warning,
                 (added == 0 ? "Keine neuen Mails" : $"{Format.Mails(added)} archiviert ({Format.Size(bytes)})") + (failed == 0 ? string.Empty : $" – {failed} von {accounts.Length} Konten mit Problemen"),
                 (!request.DeleteOnServer ? "Auf dem Server wurde nichts geändert."
-                    : $"{Format.Mails(deleted)} nach Prüfung der vollständigen Kopie vom Server gelöscht" + (folders > 0 ? $", dazu {folders:N0} leere Ordner." : "; die Ordner blieben stehen."))
+                    : $"{Format.Mails(deleted)} nach Prüfung der vollständigen Kopie vom Server gelöscht" + (saved > 0 ? $", {Format.Size(saved)} eingespart" : string.Empty) + (folders > 0 ? $", dazu {folders:N0} leere Ordner." : "; die Ordner blieben stehen."))
                 + string.Concat(problems.Select(p => Environment.NewLine + p)));
         });
         ForgetServer(accounts);
@@ -323,8 +324,9 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
             var progress = new Progress<ArchiveProgress>(p => ShowProgress($"Ordner {p.FolderNumber} von {p.FolderCount}: {p.Folder} – {p.Done:N0} von {p.Total:N0} Mails", p.Done, p.Total));
             DeletionResult result = await deletion.DeletePermanentlyAsync(account, password, selection, deleteFolders, progress, cancellation);
+            Post(() => SaveDeletion(account.Id, result.Deleted, result.Bytes, result.Problems.Count == 0));
             return () => ShowBanner(result.Problems.Count > 0 || result.Cancelled ? StatusKind.Warning : StatusKind.Ok,
-                $"{Format.Mails(result.Deleted)} vom Server gelöscht" + (result.FoldersDeleted > 0 ? $", {result.FoldersDeleted:N0} leere Ordner gelöscht" : string.Empty) + (result.Cancelled ? " – abgebrochen" : string.Empty),
+                $"{Format.Mails(result.Deleted)} vom Server gelöscht" + (result.Bytes > 0 ? $", {Format.Size(result.Bytes)} eingespart" : string.Empty) + (result.FoldersDeleted > 0 ? $", {result.FoldersDeleted:N0} leere Ordner gelöscht" : string.Empty) + (result.Cancelled ? " – abgebrochen" : string.Empty),
                 string.Join(Environment.NewLine, result.Problems));
         });
         ForgetServer([account]);
@@ -612,7 +614,20 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         }
     }
 
-    private void SaveRun(Guid id, bool ok, string text)
+    /// <summary>
+    /// Keeps the result of a deletion or clean-up on the server for the account list. An account that was never archived
+    /// stays marked as such by its icon.
+    /// </summary>
+    public void SaveDeletion(Guid id, int deleted, long bytes, bool ok)
+    {
+        if (deleted > 0)
+        {
+            bool? before = _accounts.FirstOrDefault(a => a.Id == id)?.LastRunOk;
+            SaveRun(id, !ok ? false : before is null ? null : true, $"{Format.Saved(bytes)}{Format.Mails(deleted)} vom Server gelöscht" + (ok ? string.Empty : ", unvollständig"));
+        }
+    }
+
+    private void SaveRun(Guid id, bool? ok, string text)
     {
         if (_accounts.FirstOrDefault(a => a.Id == id) is not { } account)
         {

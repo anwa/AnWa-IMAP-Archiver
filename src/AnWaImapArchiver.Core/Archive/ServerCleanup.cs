@@ -14,7 +14,7 @@ public sealed record CleanupCandidate(string Folder, uint UidValidity, ServerMes
 public sealed record CleanupPlan(CleanupOptions Options, IReadOnlyList<CleanupCandidate> Candidates, int KeptFlagged, int KeptUnread, int NotArchived);
 
 /// <summary>Result of a clean-up. <c>Skipped</c> messages no longer met the conditions and stayed on the server.</summary>
-public sealed record CleanupResult(int Deleted, int Skipped, bool Cancelled, string? Problem);
+public sealed record CleanupResult(int Deleted, int Skipped, bool Cancelled, string? Problem, long Bytes);
 
 /// <summary>
 /// Deletes archived messages on the server. It runs only for a plan that the user has seen and confirmed;
@@ -88,6 +88,7 @@ public sealed class ServerCleanup(IMailConnector connector, ServerDeletion delet
         ArgumentNullException.ThrowIfNull(plan);
         archive.Layout.EnsureAvailable();
         int deleted = 0, processed = 0;
+        long bytes = 0;
         try
         {
             await using IMailConnection connection = await connector.ConnectAsync(account, password, cancellationToken).ConfigureAwait(false);
@@ -107,25 +108,26 @@ public sealed class ServerCleanup(IMailConnector connector, ServerDeletion delet
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     long folderId = archive.Index.GetOrAddFolder(account.Identity, groups[i].Key.Folder);
-                    (int count, _) = await deletion.DeleteArchivedAsync(archive, connection, account.Id, folderId, validity, [.. batch.Select(c => c.Message.Uid)],
+                    (int count, _, long size) = await deletion.DeleteArchivedAsync(archive, connection, account.Id, folderId, validity, [.. batch.Select(c => c.Message.Uid)],
                         m => IsOldEnough(m, plan.Options) && !(plan.Options.KeepFlagged && m.IsFlagged) && !(plan.Options.KeepUnread && !m.IsSeen), cancellationToken).ConfigureAwait(false);
                     deleted += count;
+                    bytes += size;
 
                     processed += batch.Length;
                     progress?.Report(new ArchiveProgress(groups[i].Key.Folder, i + 1, groups.Length, processed, plan.Candidates.Count));
                 }
             }
 
-            return new CleanupResult(deleted, plan.Candidates.Count - deleted, false, null);
+            return new CleanupResult(deleted, plan.Candidates.Count - deleted, false, null, bytes);
         }
         catch (OperationCanceledException)
         {
-            return new CleanupResult(deleted, plan.Candidates.Count - deleted, true, null);
+            return new CleanupResult(deleted, plan.Candidates.Count - deleted, true, null, bytes);
         }
         catch (Exception ex) when (ex is MailException or IOException or UnauthorizedAccessException)
         {
             logger.LogError(ex, "The clean-up stopped after {Deleted} messages.", deleted);
-            return new CleanupResult(deleted, plan.Candidates.Count - deleted, false, ex.Message);
+            return new CleanupResult(deleted, plan.Candidates.Count - deleted, false, ex.Message, bytes);
         }
     }
 

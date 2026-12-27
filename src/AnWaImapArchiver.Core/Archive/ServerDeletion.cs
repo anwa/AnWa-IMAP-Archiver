@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 
 namespace AnWaImapArchiver.Core.Archive;
 
-/// <summary>Result of a permanent deletion. <c>Problems</c> are German texts.</summary>
-public sealed record DeletionResult(int Deleted, int FoldersDeleted, bool Cancelled, IReadOnlyList<string> Problems);
+/// <summary>Result of a permanent deletion. <c>Bytes</c> is the size of the deleted messages on the server; <c>Problems</c> are German texts.</summary>
+public sealed record DeletionResult(int Deleted, int FoldersDeleted, bool Cancelled, IReadOnlyList<string> Problems, long Bytes);
 
 /// <summary>
 /// The only code that changes the server. It deletes archived mails after it has verified their copy, mails that the
@@ -21,13 +21,14 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
 
     /// <summary>
     /// Deletes those of the given messages whose complete copy is in the archive and that meet the condition. The folder
-    /// is open and writable. Returns the number of deleted messages and of messages that stayed.
+    /// is open and writable. Returns the number and size of the deleted messages and the number of messages that stayed.
     /// </summary>
-    internal async Task<(int Deleted, int Kept)> DeleteArchivedAsync(MailArchive archive, IMailConnection connection, Guid accountId, long folderId, uint uidValidity,
+    internal async Task<(int Deleted, int Kept, long Bytes)> DeleteArchivedAsync(MailArchive archive, IMailConnection connection, Guid accountId, long folderId, uint uidValidity,
         IReadOnlyList<uint> uids, Func<ServerMessage, bool>? condition, CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<uint, long> archived = archive.Index.GetArchivedUids(folderId, uidValidity);
         var verified = new List<uint>();
+        long bytes = 0;
         IReadOnlyList<ServerMessage> messages = await connection.GetMessagesAsync(uids, withStructure: false, cancellationToken).ConfigureAwait(false);
         foreach (ServerMessage message in messages)
         {
@@ -38,11 +39,12 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
                 && await IsCompleteAsync(archive, connection, message, indexed, cancellationToken).ConfigureAwait(false))
             {
                 verified.Add(message.Uid);
+                bytes += message.Size;
             }
         }
 
-        await DeleteAsync(connection, accountId, uidValidity, verified, "archived").ConfigureAwait(false);
-        return (verified.Count, messages.Count - verified.Count);
+        await DeleteAsync(connection, accountId, uidValidity, verified, bytes, "archived").ConfigureAwait(false);
+        return (verified.Count, messages.Count - verified.Count, bytes);
     }
 
     /// <summary>Permanently deletes the chosen mails, archived or not. The user has confirmed the selection.</summary>
@@ -58,6 +60,7 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
 
         var problems = new List<string>();
         int deleted = 0, folders = 0;
+        long bytes = 0;
         try
         {
             await using IMailConnection connection = await connector.ConnectAsync(account, password, cancellationToken).ConfigureAwait(false);
@@ -84,7 +87,9 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
                     foreach (uint[] batch in uids.Chunk(BatchSize))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        await DeleteAsync(connection, account.Id, selection.UidValidity!.Value, batch, "chosen").ConfigureAwait(false);
+                        long size = (await connection.GetSizesAsync(batch, cancellationToken).ConfigureAwait(false)).Values.Sum();
+                        await DeleteAsync(connection, account.Id, selection.UidValidity!.Value, batch, size, "chosen").ConfigureAwait(false);
+                        bytes += size;
                         deleted += batch.Length;
                         done += batch.Length;
                         progress?.Report(new ArchiveProgress(selection.Folder.FullName, i + 1, selections.Count, done, uids.Length, true));
@@ -102,17 +107,17 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
                 folders = await DeleteEmptyFoldersAsync(connection, selections, account.Id, problems, cancellationToken).ConfigureAwait(false);
             }
 
-            return new DeletionResult(deleted, folders, false, problems);
+            return new DeletionResult(deleted, folders, false, problems, bytes);
         }
         catch (OperationCanceledException)
         {
-            return new DeletionResult(deleted, folders, true, problems);
+            return new DeletionResult(deleted, folders, true, problems, bytes);
         }
         catch (MailException ex)
         {
             logger.LogError(ex, "The deletion stopped after {Deleted} messages.", deleted);
             problems.Add(ex.Message);
-            return new DeletionResult(deleted, folders, false, problems);
+            return new DeletionResult(deleted, folders, false, problems, bytes);
         }
     }
 
@@ -204,7 +209,7 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
         return Convert.ToHexStringLower(hash.Hash!) == indexed.Sha256;
     }
 
-    private async Task DeleteAsync(IMailConnection connection, Guid accountId, uint uidValidity, IReadOnlyList<uint> uids, string reason)
+    private async Task DeleteAsync(IMailConnection connection, Guid accountId, uint uidValidity, IReadOnlyList<uint> uids, long bytes, string reason)
     {
         if (uids.Count == 0)
         {
@@ -213,8 +218,8 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
 
         // Not cancellable: a started deletion is finished, so that the count stays right.
         await connection.DeleteAsync(uids, CancellationToken.None).ConfigureAwait(false);
-        logger.LogInformation("Deleted {Count} {Reason} messages on the server for account {Account}, UIDVALIDITY {Validity}, UIDs {Uids}.",
-            uids.Count, reason, accountId, uidValidity, string.Join(',', uids));
+        logger.LogInformation("Deleted {Count} {Reason} messages with {Bytes} bytes on the server for account {Account}, UIDVALIDITY {Validity}, UIDs {Uids}.",
+            uids.Count, reason, bytes, accountId, uidValidity, string.Join(',', uids));
     }
 
     private static bool IsBelow(MailFolder folder, MailFolder parent) => folder.Path.Count > parent.Path.Count && folder.Path.Take(parent.Path.Count).SequenceEqual(parent.Path);

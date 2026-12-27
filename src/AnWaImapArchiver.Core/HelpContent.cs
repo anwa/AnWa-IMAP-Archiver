@@ -40,6 +40,7 @@ public static class HelpContent
             Step(2, "„Archivieren…“ wählen. Für alle Mails eines Kontos gibt es links „Konto archivieren“, für alle Konten „Alle archivieren“."),
             Step(3, "Im Dialog die Haken prüfen und starten."),
             Point("„Löschen auf Server“ ist an. Ohne den Haken werden die Mails nur kopiert."),
+            Point("Unter der Mailliste steht, wie viel Platz die ausgewählten Mails auf dem Server sparen. Nach dem Lauf steht unter dem Konto, wie viel wirklich eingespart wurde."),
             Point("Eine Mail wird erst gelöscht, wenn ihre Kopie mit allen Anhängen im Archiv liegt und geprüft ist. Sonst bleibt sie auf dem Server."),
             Point("Ordner bleiben stehen, außer „Leere Ordner auf dem Server ebenfalls löschen“ ist angehakt. Posteingang und Systemordner bleiben immer."),
             Point("Ein abgebrochener Lauf macht beim nächsten Mal dort weiter."),

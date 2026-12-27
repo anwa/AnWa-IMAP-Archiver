@@ -10,7 +10,7 @@ namespace AnWaImapArchiver.ViewModels;
 /// <summary>Row of the account list: all accounts, a configured account, or one that only exists in the archive.</summary>
 public sealed class AccountItem : Observable
 {
-    private AccountItem(string name, string detail, string? identity, MailAccount? account, PackIconKind icon, StatusKind state)
+    private AccountItem(string name, string detail, string? identity, MailAccount? account, PackIconKind icon, StatusKind state, string log = "")
     {
         Name = name;
         Detail = detail;
@@ -18,13 +18,20 @@ public sealed class AccountItem : Observable
         Account = account;
         Icon = icon;
         State = state;
-        DetailText = Hint = detail;
+        LogText = log;
+        DetailText = detail;
+        Hint = WithLog(detail);
     }
 
     public string Name { get; }
 
-    /// <summary>Result of the last run, or what the row stands for.</summary>
+    /// <summary>Time of the last run or deletion, or what the row stands for.</summary>
     public string Detail { get; }
+
+    /// <summary>Result of the last run or deletion.</summary>
+    public string LogText { get; }
+
+    public bool HasLogText => LogText.Length > 0;
 
     /// <summary>Folders and mails of the mailbox, or why they are not known.</summary>
     public string MailboxText
@@ -70,8 +77,8 @@ public sealed class AccountItem : Observable
             false => (StatusKind.Warning, PackIconKind.AlertOutline),
             null => (StatusKind.Neutral, PackIconKind.EmailOutline),
         };
-        string detail = account.LastRun is { } time ? $"{time.ToLocalTime():dd.MM.yyyy HH:mm} – {account.LastRunText}" : "Noch nicht archiviert";
-        return new AccountItem(account.Name, detail, account.Identity, account, icon, state);
+        string detail = account.LastRun is { } time ? $"{time.ToLocalTime():dd.MM.yyyy HH:mm}" : "Noch nicht archiviert";
+        return new AccountItem(account.Name, detail, account.Identity, account, icon, state, account.LastRunText ?? string.Empty);
     }
 
     public static AccountItem For(ArchivedAccount archived) =>
@@ -83,9 +90,11 @@ public sealed class AccountItem : Observable
         MailboxText = totals is null ? missing : $"{totals.Folders:N0} Ordner, {Format.Mails(totals.Messages)}";
         DetailText = totals is null ? Detail : $"{Format.Size(totals.Bytes)} · {Detail}";
         Hint = (totals is null ? missing : $"Postfach auf dem Server: {MailboxText}, {Format.Size(totals.Bytes)} einschließlich Anhängen ({note})")
-            + (problem is null ? string.Empty : $"{Environment.NewLine}Letzter Versuch: {problem}") + Environment.NewLine + Detail;
+            + (problem is null ? string.Empty : $"{Environment.NewLine}Letzter Versuch: {problem}") + Environment.NewLine + WithLog(Detail);
         Raise(nameof(HasMailboxText));
     }
+
+    private string WithLog(string detail) => HasLogText ? $"{detail}: {LogText}" : detail;
 
     public bool Matches(string filter) =>
         Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase) || Identity?.Contains(filter, StringComparison.CurrentCultureIgnoreCase) == true;
@@ -124,6 +133,17 @@ public static partial class Format
 
     [System.Text.RegularExpressions.GeneratedRegex("""(?:("[^"]*"|[^",<>]+?)\s*<[^>]*>|<?([^\s",<>]+)>?)""")]
     private static partial System.Text.RegularExpressions.Regex NamePattern();
+
+    /// <summary>Part of a whole in percent; a small part is not shown as zero, and only everything is 100 %.</summary>
+    public static string Share(long part, long whole) => whole <= 0 ? "0 %" : part >= whole ? "100 %" : (part * 100.0 / whole) switch
+    {
+        < 1 => "unter 1 %",
+        > 99 => "über 99 %",
+        var percent => $"{percent:N0} %",
+    };
+
+    /// <summary>Start of a result text: the space that a deletion has saved on the server.</summary>
+    public static string Saved(long bytes) => bytes > 0 ? $"{Size(bytes)} eingespart, " : string.Empty;
 
     public static string Mails(long count) => count == 1 ? "1 Mail" : $"{count:N0} Mails";
 }

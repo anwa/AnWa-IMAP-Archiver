@@ -112,7 +112,7 @@ public partial class MainWindow : ChromeWindow
         IReadOnlyList<MailAccount> accounts = _model.AccountsToArchive;
         string scope = (accounts.Count == 1 ? $"Alle Mails des Kontos „{accounts[0].Name}“" : $"Alle Mails von {accounts.Count:N0} Konten")
             + " in den Ordnern, die für das Archiv eingestellt sind";
-        var window = ServerActionWindow.ForArchiving(this, scope);
+        var window = ServerActionWindow.ForArchiving(this, scope, null);
         if (window.ShowDialog() == true)
         {
             await _model.ArchiveAsync(new ArchiveRequest(null, window.DeleteOnServer, window.DeleteEmptyFolders));
@@ -138,7 +138,9 @@ public partial class MainWindow : ChromeWindow
             return;
         }
 
-        new CleanupWindow(_cleanup, archive, account, password, _logger) { Owner = this }.ShowDialog();
+        var window = new CleanupWindow(_cleanup, archive, account, password, _logger) { Owner = this };
+        window.ShowDialog();
+        _model.SaveDeletion(account.Id, window.Deleted, window.DeletedBytes, !window.HasProblem);
         await _model.RefreshServerAsync();
     }
 
@@ -266,7 +268,7 @@ public partial class MainWindow : ChromeWindow
             return;
         }
 
-        var window = ServerActionWindow.ForArchiving(this, $"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}");
+        var window = ServerActionWindow.ForArchiving(this, $"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}", size);
         if (window.ShowDialog() == true)
         {
             await _model.ArchiveAsync(new ArchiveRequest(selection, window.DeleteOnServer, window.DeleteEmptyFolders));
@@ -297,7 +299,7 @@ public partial class MainWindow : ChromeWindow
 
         string scope = $"{Format.Mails(mails)} aus {FolderCount(folders)}, {Format.Size(size)}"
             + (notArchived > 0 ? $"\nAchtung: {Format.Mails(notArchived)} davon {(notArchived == 1 ? "ist" : "sind")} nicht im Archiv und danach verloren." : string.Empty);
-        var window = ServerActionWindow.ForDeletion(this, scope);
+        var window = ServerActionWindow.ForDeletion(this, scope, size);
         if (window.ShowDialog() == true)
         {
             await _model.DeleteOnServerAsync(selection, window.DeleteEmptyFolders);
