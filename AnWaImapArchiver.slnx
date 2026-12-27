@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AnWaImapArchiver.App/AnWaImapArchiver.App.csproj" />
+    <Project Path="src/AnWaImapArchiver.Core/AnWaImapArchiver.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AnWaImapArchiver.Core.Tests/AnWaImapArchiver.Core.Tests.csproj" />
+  </Folder>
+</Solution>

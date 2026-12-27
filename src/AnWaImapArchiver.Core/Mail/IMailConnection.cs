@@ -1,0 +1,77 @@
+namespace AnWaImapArchiver.Core.Mail;
+
+/// <summary>Role of a folder that matters for the default selection.</summary>
+public enum FolderRole
+{
+    None,
+    Inbox,
+    Junk,
+    Trash,
+
+    /// <summary>A virtual folder with all mails, for example "Alle Nachrichten" of Gmail.</summary>
+    All,
+}
+
+/// <summary>A folder of the server. <c>Path</c> holds the decoded names from the root to the folder.</summary>
+public sealed record MailFolder(string FullName, IReadOnlyList<string> Path, FolderRole Role, bool CanOpen);
+
+/// <summary>State of a message on the server, without its content.</summary>
+public sealed record ServerMessage(
+    uint Uid,
+    DateTimeOffset? ReceivedAt,
+    string? MessageId,
+    string Subject,
+    string Sender,
+    long Size,
+    bool IsFlagged,
+    bool IsSeen);
+
+/// <summary>Opens connections to IMAP servers.</summary>
+public interface IMailConnector
+{
+    /// <summary>Connects and logs in; throws <see cref="MailException"/>.</summary>
+    Task<IMailConnection> ConnectAsync(MailAccount account, string password, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// An authenticated connection. All members throw <see cref="MailException"/> when the connection is lost or the
+/// server refuses a command.
+/// </summary>
+public interface IMailConnection : IAsyncDisposable
+{
+    /// <summary>
+    /// True when the server can remove single messages by UID (UIDPLUS). Without it an expunge would also remove
+    /// messages that another client has marked as deleted.
+    /// </summary>
+    bool CanDeleteSingleMessages { get; }
+
+    Task<IReadOnlyList<MailFolder>> GetFoldersAsync(CancellationToken cancellationToken);
+
+    /// <summary>Opens a folder, read-only unless <paramref name="writable"/>, and returns its UIDVALIDITY.</summary>
+    Task<uint> OpenFolderAsync(string fullName, bool writable, CancellationToken cancellationToken);
+
+    /// <summary>UIDs of all messages of the open folder in ascending order.</summary>
+    Task<IReadOnlyList<uint>> GetUidsAsync(CancellationToken cancellationToken);
+
+    /// <summary>State of the given messages; messages that no longer exist are missing from the result.</summary>
+    Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes the original message to a stream without marking it as read; false when it no longer exists.
+    /// Failures of <paramref name="target"/> are passed on unchanged.
+    /// </summary>
+    Task<bool> DownloadAsync(uint uid, Stream target, CancellationToken cancellationToken);
+
+    /// <summary>Permanently deletes messages of the open, writable folder.</summary>
+    Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
+}
+
+/// <summary>A failure of the mail server or the connection. The message is a German text for the user.</summary>
+public sealed class MailException : Exception
+{
+    public MailException(string message, bool connectionLost = false, Exception? innerException = null)
+        : base(message, innerException) => ConnectionLost = connectionLost;
+
+    /// <summary>True when the connection cannot be used any more; false when only one command failed.</summary>
+    public bool ConnectionLost { get; }
+}

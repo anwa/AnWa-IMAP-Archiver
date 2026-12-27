@@ -1,0 +1,68 @@
+<aw:ChromeWindow x:Class="AnWaImapArchiver.Windows.CleanupWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+                 xmlns:aw="https://anwa-soft.de/design/wpf"
+                 xmlns:vm="clr-namespace:AnWaImapArchiver.ViewModels"
+                 Style="{StaticResource AppWindow}"
+                 Title="Server aufräumen"
+                 Width="1000"
+                 Height="700"
+                 MinWidth="820"
+                 MinHeight="520"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource AnWaSoft.DialogButtonBar}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="CloseButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Schließen" MinWidth="96" Margin="0,0,8,0" IsCancel="True" Click="OnCloseClick" />
+                    <Button x:Name="DeleteButton" Content="Vom Server löschen…" IsEnabled="False" Click="OnDeleteClick" />
+                </StackPanel>
+                <TextBlock x:Name="SelectionText" VerticalAlignment="Center" Style="{StaticResource AnWaSoft.Text.Value}" />
+            </DockPanel>
+        </Border>
+
+        <DockPanel Margin="{StaticResource AnWaSoft.Padding.Dialog}">
+            <TextBlock DockPanel.Dock="Top" x:Name="IntroText" TextWrapping="Wrap" />
+            <WrapPanel DockPanel.Dock="Top" x:Name="OptionsPanel" Margin="0,8,0,0">
+                <ComboBox x:Name="AgeBox" Width="200" Margin="0,0,24,0" materialDesign:HintAssist.Hint="Auf dem Server eingegangen vor" DisplayMemberPath="Text"
+                          Style="{StaticResource MaterialDesignFloatingHintComboBox}" SelectionChanged="OnOptionChanged" />
+                <CheckBox x:Name="FlaggedBox" Content="Markierte behalten" IsChecked="True" Margin="0,0,24,0" VerticalAlignment="Center" Click="OnOptionChanged" />
+                <CheckBox x:Name="UnreadBox" Content="Ungelesene behalten" IsChecked="True" Margin="0,0,24,0" VerticalAlignment="Center" Click="OnOptionChanged" />
+                <Button x:Name="PreviewButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Vorschau laden" VerticalAlignment="Center" Click="OnPreviewClick" />
+            </WrapPanel>
+            <ProgressBar x:Name="WorkProgress" DockPanel.Dock="Top" Height="4" Margin="0,12,0,0" Maximum="100" Visibility="Collapsed" />
+            <TextBlock x:Name="StateText" DockPanel.Dock="Top" Margin="0,12,0,8" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.StatusText}"
+                       Text="Zuerst die Vorschau laden. Sie zeigt, welche Mails gelöscht würden, und ändert nichts." />
+
+            <Grid x:Name="PreviewGrid" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280" />
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ListBox x:Name="FolderList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnFolderSelected" AutomationProperties.Name="Ordner">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:CheckedFolder}">
+                            <CheckBox IsChecked="{Binding IsChecked}" Click="OnFolderChecked" AutomationProperties.Name="{Binding Name}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource AnWaSoft.Text.Muted}" FontSize="{StaticResource AnWaSoft.FontSize.Caption}" />
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <DataGrid x:Name="MailGrid" Grid.Column="2" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column"
+                          EnableRowVirtualization="True" AutomationProperties.Name="Mails des Ordners">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Eingang" Binding="{Binding Message.ReceivedAt, StringFormat=dd.MM.yyyy}" Width="100" />
+                        <DataGridTextColumn Header="Betreff" Binding="{Binding Message.Subject}" Width="3*" />
+                        <DataGridTextColumn Header="Absender" Binding="{Binding Message.Sender}" Width="2*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </DockPanel>
+    </DockPanel>
+</aw:ChromeWindow>

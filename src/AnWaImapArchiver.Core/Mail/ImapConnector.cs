@@ -1,0 +1,278 @@
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Search;
+using MailKit.Security;
+
+namespace AnWaImapArchiver.Core.Mail;
+
+/// <summary>IMAP access through MailKit.</summary>
+public sealed class ImapConnector : IMailConnector
+{
+    private static readonly TimeSpan s_timeout = TimeSpan.FromMinutes(2);
+
+    public async Task<IMailConnection> ConnectAsync(MailAccount account, string password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var client = new ImapClient { Timeout = (int)s_timeout.TotalMilliseconds };
+        try
+        {
+            // Like the web browsers and HttpClient, an unreachable revocation list does not block the connection.
+            client.CheckCertificateRevocation = false;
+            if (!account.VerifyCertificate)
+            {
+                client.ServerCertificateValidationCallback = (_, _, _, _) => true;
+            }
+            else if (account.CaCertificatePath is { Length: > 0 } caPath)
+            {
+                X509Certificate2 ca = LoadCertificate(caPath);
+                client.ServerCertificateValidationCallback = (_, certificate, _, errors) => IsTrusted(certificate, errors, ca);
+            }
+
+            SecureSocketOptions options = account.Security switch
+            {
+                ConnectionSecurity.StartTls => SecureSocketOptions.StartTls,
+                ConnectionSecurity.None => SecureSocketOptions.None,
+                _ => SecureSocketOptions.SslOnConnect,
+            };
+            await client.ConnectAsync(account.Host.Trim(), account.Port, options, cancellationToken).ConfigureAwait(false);
+            await client.AuthenticateAsync(account.UserName.Trim(), password, cancellationToken).ConfigureAwait(false);
+            return new ImapConnection(client);
+        }
+        catch (Exception ex)
+        {
+            client.Dispose();
+            if (Translate(ex) is { } translated)
+            {
+                throw translated;
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Accepts a certificate that the system trusts or that was issued by <paramref name="ca"/> for the right host name.</summary>
+    internal static bool IsTrusted(X509Certificate? certificate, SslPolicyErrors errors, X509Certificate2 ca)
+    {
+        if (errors == SslPolicyErrors.None)
+        {
+            return true;
+        }
+
+        // The private CA only replaces the missing trust; a wrong host name or a missing certificate stays an error.
+        if (errors != SslPolicyErrors.RemoteCertificateChainErrors || certificate is null)
+        {
+            return false;
+        }
+
+        using var server = new X509Certificate2(certificate);
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(ca);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        return chain.Build(server);
+    }
+
+    private static X509Certificate2 LoadCertificate(string path)
+    {
+        try
+        {
+            return X509CertificateLoader.LoadCertificateFromFile(path);
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            throw new MailException("Das CA-Zertifikat konnte nicht gelesen werden.", innerException: ex);
+        }
+    }
+
+    /// <summary>German message for an expected failure, or null when the exception is not one of the mail server.</summary>
+    internal static MailException? Translate(Exception exception) => exception switch
+    {
+        MailException mail => mail,
+        AuthenticationException =>
+            new MailException("Die Anmeldung wurde abgelehnt. Bitte Benutzername und Passwort prüfen; manche Anbieter verlangen ein App-Passwort oder die Freischaltung von IMAP.", true, exception),
+        SslHandshakeException =>
+            new MailException("Die sichere Verbindung ist fehlgeschlagen. Das Zertifikat des Servers ist nicht vertrauenswürdig oder Port und Verschlüsselung passen nicht zusammen.", true, exception),
+        ImapCommandException command =>
+            new MailException($"Der Server hat den Befehl abgelehnt: {command.ResponseText}", false, exception),
+        FolderNotFoundException =>
+            new MailException("Der Ordner ist auf dem Server nicht mehr vorhanden.", false, exception),
+        SocketException =>
+            new MailException("Der Server ist nicht erreichbar. Bitte Servername, Port und Internetverbindung prüfen.", true, exception),
+        ImapProtocolException or ServiceNotConnectedException or ServiceNotAuthenticatedException or IOException or TimeoutException =>
+            new MailException("Die Verbindung zum Server wurde unterbrochen.", true, exception),
+        NotSupportedException =>
+            new MailException("Der Server unterstützt die gewählte Verschlüsselung nicht.", true, exception),
+        _ => null,
+    };
+
+    private sealed class ImapConnection(ImapClient client) : IMailConnection
+    {
+        private readonly Dictionary<string, IMailFolder> _folders = new(StringComparer.Ordinal);
+        private IMailFolder? _open;
+
+        public bool CanDeleteSingleMessages => client.Capabilities.Contains(ImapCapability.UidPlus);
+
+        private IMailFolder Open => _open ?? throw new InvalidOperationException("No folder is open.");
+
+        public Task<IReadOnlyList<MailFolder>> GetFoldersAsync(CancellationToken cancellationToken) => Run<IReadOnlyList<MailFolder>>(async () =>
+        {
+            _folders.Clear();
+            var all = new List<IMailFolder>();
+            foreach (FolderNamespace personal in client.PersonalNamespaces)
+            {
+                all.AddRange(await client.GetFoldersAsync(personal, StatusItems.None, false, cancellationToken).ConfigureAwait(false));
+            }
+
+            // A namespace such as "INBOX." does not list the inbox itself.
+            if (client.Inbox is { } inbox)
+            {
+                all.Insert(0, inbox);
+            }
+
+            var result = new List<MailFolder>();
+            foreach (IMailFolder folder in all.Where(f => f.FullName.Length > 0))
+            {
+                if (_folders.TryAdd(folder.FullName, folder))
+                {
+                    result.Add(new MailFolder(folder.FullName, PathOf(folder), RoleOf(folder), CanOpen(folder)));
+                }
+            }
+
+            return result;
+        });
+
+        public Task<uint> OpenFolderAsync(string fullName, bool writable, CancellationToken cancellationToken) => Run(async () =>
+        {
+            if (!_folders.TryGetValue(fullName, out IMailFolder? folder))
+            {
+                folder = await client.GetFolderAsync(fullName, cancellationToken).ConfigureAwait(false);
+                _folders[fullName] = folder;
+            }
+
+            _open = null;
+            await folder.OpenAsync(writable ? FolderAccess.ReadWrite : FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
+            _open = folder;
+            return folder.UidValidity;
+        });
+
+        public Task<IReadOnlyList<uint>> GetUidsAsync(CancellationToken cancellationToken) => Run<IReadOnlyList<uint>>(async () =>
+        {
+            IList<UniqueId> uids = await Open.SearchAsync(SearchQuery.All, cancellationToken).ConfigureAwait(false);
+            return [.. uids.Select(u => u.Id).Order()];
+        });
+
+        public Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken) => Run<IReadOnlyList<ServerMessage>>(async () =>
+        {
+            if (uids.Count == 0)
+            {
+                return [];
+            }
+
+            const MessageSummaryItems items = MessageSummaryItems.UniqueId | MessageSummaryItems.InternalDate | MessageSummaryItems.Envelope
+                | MessageSummaryItems.Flags | MessageSummaryItems.Size;
+            IList<IMessageSummary> summaries = await Open.FetchAsync(ToUniqueIds(uids), items, cancellationToken).ConfigureAwait(false);
+            return [.. summaries.Select(s => new ServerMessage(
+                s.UniqueId.Id,
+                s.InternalDate,
+                s.Envelope?.MessageId,
+                s.Envelope?.Subject ?? string.Empty,
+                s.Envelope?.From?.ToString() ?? string.Empty,
+                s.Size ?? 0,
+                s.Flags?.HasFlag(MessageFlags.Flagged) == true,
+                s.Flags?.HasFlag(MessageFlags.Seen) == true))];
+        });
+
+        public async Task<bool> DownloadAsync(uint uid, Stream target, CancellationToken cancellationToken)
+        {
+            Stream? source = await Run<Stream?>(async () =>
+            {
+                try
+                {
+                    return await Open.GetStreamAsync(new UniqueId(uid), cancellationToken).ConfigureAwait(false);
+                }
+                catch (MessageNotFoundException)
+                {
+                    return null;
+                }
+            }).ConfigureAwait(false);
+            if (source is null)
+            {
+                return false;
+            }
+
+            // The content is complete here; an IOException below comes from the archive folder, not from the server.
+            await using (source.ConfigureAwait(false))
+            {
+                await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        public Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken) => Run(async () =>
+        {
+            if (!CanDeleteSingleMessages)
+            {
+                throw new InvalidOperationException("The server does not support UIDPLUS.");
+            }
+
+            IList<UniqueId> ids = ToUniqueIds(uids);
+            await Open.AddFlagsAsync(ids, MessageFlags.Deleted, true, cancellationToken).ConfigureAwait(false);
+            await Open.ExpungeAsync(ids, cancellationToken).ConfigureAwait(false);
+            return true;
+        });
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (client.IsConnected)
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await client.DisconnectAsync(true, timeout.Token).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || Translate(ex) is not null)
+            {
+                // The work is done; a failed logout changes nothing.
+            }
+
+            client.Dispose();
+        }
+
+        private static async Task<T> Run<T>(Func<Task<T>> action)
+        {
+            try
+            {
+                return await action().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not (MailException or OperationCanceledException) && Translate(ex) is not null)
+            {
+                throw Translate(ex)!;
+            }
+        }
+
+        private static List<UniqueId> ToUniqueIds(IReadOnlyList<uint> uids) => [.. uids.Select(u => new UniqueId(u))];
+
+        private static bool CanOpen(IMailFolder folder) => (folder.Attributes & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
+
+        private static string[] PathOf(IMailFolder folder) => folder.DirectorySeparator == '\0'
+            ? [folder.FullName]
+            : folder.FullName.Split(folder.DirectorySeparator, StringSplitOptions.RemoveEmptyEntries);
+
+        private static FolderRole RoleOf(IMailFolder folder)
+        {
+            FolderAttributes attributes = folder.Attributes;
+            return attributes.HasFlag(FolderAttributes.Inbox) || folder.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ? FolderRole.Inbox
+                : attributes.HasFlag(FolderAttributes.Junk) ? FolderRole.Junk
+                : attributes.HasFlag(FolderAttributes.Trash) ? FolderRole.Trash
+                : attributes.HasFlag(FolderAttributes.All) ? FolderRole.All
+                : FolderSelection.RoleFromName(folder.Name);
+        }
+    }
+}
