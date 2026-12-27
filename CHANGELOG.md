@@ -2,6 +2,10 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.2.1 (unreleased)
+
+- Fixed: a folder that is deleted on the server is also unsubscribed, so that other mail programs such as Thunderbird no longer show it greyed out.
+
 ## v0.2.0 (unreleased)
 
 - New: mailbox view with the folders and mails of an account on the server, with sizes including attachments. Mails can be read without marking them as read.

@@ -258,6 +258,16 @@ public sealed class ImapConnector : IMailConnector
             IMailFolder folder = _folders.TryGetValue(fullName, out IMailFolder? known) ? known : await client.GetFolderAsync(fullName, cancellationToken).ConfigureAwait(false);
             await folder.DeleteAsync(cancellationToken).ConfigureAwait(false);
             _folders.Remove(fullName);
+            try
+            {
+                // A server keeps the subscription of a deleted folder (RFC 3501, 6.3.6); mail programs would go on showing it.
+                await folder.UnsubscribeAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ImapCommandException)
+            {
+                // The folder is deleted; some servers refuse this because the subscription went with it.
+            }
+
             return true;
         });
 

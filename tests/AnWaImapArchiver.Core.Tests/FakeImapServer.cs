@@ -129,6 +129,9 @@ public sealed class FakeImapServer : IDisposable
     /// <summary>Added to the reported sizes, for servers that report wrong ones.</summary>
     public int SizeError { get; set; }
 
+    /// <summary>Answers UNSUBSCRIBE with NO.</summary>
+    public bool RefuseUnsubscribe { get; set; }
+
     /// <summary>Closes the connection before this command is answered, once.</summary>
     public string? DropOnceBefore { get; set; }
 
@@ -321,6 +324,9 @@ public sealed class FakeImapServer : IDisposable
                 case "DELETE":
                     int removed = Folders.RemoveAll(f => f.Name == arguments.Trim('"') && f.Messages.Count == 0);
                     await SendAsync(removed == 1 ? $"{tag} OK done\r\n" : $"{tag} NO not possible\r\n");
+                    break;
+                case "UNSUBSCRIBE":
+                    await SendAsync(RefuseUnsubscribe ? $"{tag} NO not subscribed\r\n" : $"{tag} OK done\r\n");
                     break;
                 case "NOOP" or "UNSELECT" or "CLOSE":
                     await SendAsync($"{tag} OK done\r\n");

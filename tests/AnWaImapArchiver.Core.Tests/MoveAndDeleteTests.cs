@@ -126,9 +126,12 @@ public sealed class MoveAndDeleteTests : IDisposable
         Assert.Single(_test.Inbox.Messages);
     }
 
-    [Fact]
-    public async Task Empty_folders_are_deleted_only_on_request_and_never_special_or_partly_chosen_ones()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Empty_folders_are_deleted_only_on_request_and_never_special_or_partly_chosen_ones(bool refuseUnsubscribe)
     {
+        _test.Server.RefuseUnsubscribe = refuseUnsubscribe;
         _test.Inbox.Add("Eins");
         _test.Server.Add("Arbeit").Add("Zwei");
         _test.Server.Add("Arbeit/Projekt").Add("Drei");
@@ -142,6 +145,8 @@ public sealed class MoveAndDeleteTests : IDisposable
         Assert.Equal(2, result.FoldersDeleted);
         Assert.Equal(["INBOX", "Gesendet", "Privat", "Privat/Bleibt"], _test.Server.Folders.Select(f => f.Name));
         Assert.Contains(kept, _test.Server.Folders);
+        Assert.Empty(result.Problems);
+        Assert.Equal(["UNSUBSCRIBE Arbeit", "UNSUBSCRIBE Arbeit/Projekt"], _test.Server.Commands.Where(c => c.StartsWith("UNSUBSCRIBE", StringComparison.Ordinal)).Select(c => c.Replace("\"", string.Empty, StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }
 
     [Fact]
