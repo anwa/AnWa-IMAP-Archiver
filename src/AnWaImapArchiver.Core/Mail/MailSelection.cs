@@ -24,6 +24,9 @@ public sealed class FolderContents(IReadOnlyDictionary<long, long> sizes)
     /// <summary>True when the whole folder is selected, false when nothing is, and null for a part. An empty folder can be selected, too.</summary>
     public bool? State => _whole || (Count > 0 && _selected.Count == Count) ? true : _selected.Count == 0 ? false : null;
 
+    /// <summary>True when the folder itself was selected, not only all of its messages.</summary>
+    public bool IsWhole => _whole;
+
     public bool Contains(long message) => _selected.Contains(message);
 
     public void SelectAll(bool selected)

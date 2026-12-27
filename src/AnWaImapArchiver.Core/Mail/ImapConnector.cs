@@ -8,6 +8,8 @@ using MailKit.Net.Imap;
 using MailKit.Search;
 using MailKit.Security;
 
+using MimeKit;
+
 namespace AnWaImapArchiver.Core.Mail;
 
 /// <summary>IMAP access through MailKit.</summary>
@@ -117,6 +119,8 @@ public sealed class ImapConnector : IMailConnector
 
         public bool CanDeleteSingleMessages => client.Capabilities.Contains(ImapCapability.UidPlus);
 
+        public bool CanMove => client.Capabilities.Contains(ImapCapability.Move);
+
         private IMailFolder Open => _open ?? throw new InvalidOperationException("No folder is open.");
 
         public Task<IReadOnlyList<MailFolder>> GetFoldersAsync(CancellationToken cancellationToken) => Run<IReadOnlyList<MailFolder>>(async () =>
@@ -144,12 +148,7 @@ public sealed class ImapConnector : IMailConnector
 
         public Task<uint> OpenFolderAsync(string fullName, bool writable, CancellationToken cancellationToken) => Run(async () =>
         {
-            if (!_folders.TryGetValue(fullName, out IMailFolder? folder))
-            {
-                folder = await client.GetFolderAsync(fullName, cancellationToken).ConfigureAwait(false);
-                _folders[fullName] = folder;
-            }
-
+            IMailFolder folder = await FindAsync(fullName, cancellationToken).ConfigureAwait(false);
             _open = null;
             await folder.OpenAsync(writable ? FolderAccess.ReadWrite : FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
             _open = folder;
@@ -182,7 +181,10 @@ public sealed class ImapConnector : IMailConnector
                 s.Flags?.HasFlag(MessageFlags.Flagged) == true,
                 s.Flags?.HasFlag(MessageFlags.Seen) == true,
                 string.Join(", ", new[] { s.Envelope?.To, s.Envelope?.Cc }.Where(l => l?.Count > 0)),
-                withStructure && s.Attachments?.Any() == true))];
+                withStructure && s.Attachments?.Any() == true,
+                s.Flags?.HasFlag(MessageFlags.Answered) == true,
+                s.Flags?.HasFlag(MessageFlags.Draft) == true,
+                [.. s.Keywords ?? Enumerable.Empty<string>()]))];
         });
 
         public Task<IReadOnlyDictionary<uint, long>> GetSizesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken) => Run<IReadOnlyDictionary<uint, long>>(async () =>
@@ -241,6 +243,99 @@ public sealed class ImapConnector : IMailConnector
             await Open.ExpungeAsync(ids, cancellationToken).ConfigureAwait(false);
             return true;
         });
+
+        public Task MoveAsync(IReadOnlyList<uint> uids, string folder, CancellationToken cancellationToken) => Run(async () =>
+        {
+            if (!CanMove)
+            {
+                throw new InvalidOperationException("The server does not support MOVE.");
+            }
+
+            await Open.MoveToAsync(ToUniqueIds(uids), await FindAsync(folder, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            return true;
+        });
+
+        public Task<MessageCopies> CopyAsync(IReadOnlyList<uint> uids, string folder, CancellationToken cancellationToken) => Run(async () =>
+        {
+            UniqueIdMap map = await Open.CopyToAsync(ToUniqueIds(uids), await FindAsync(folder, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            return new MessageCopies(map.Destination.Count > 0 ? map.Destination[0].Validity : 0,
+                map.Source.Zip(map.Destination).ToDictionary(p => p.First.Id, p => p.Second.Id));
+        });
+
+        public Task<MessageLocation> AppendAsync(string folder, byte[] content, ServerMessage state, CancellationToken cancellationToken) => Run(async () =>
+        {
+            IMailFolder target = await FindAsync(folder, cancellationToken).ConfigureAwait(false);
+            MessageFlags flags = (state.IsSeen ? MessageFlags.Seen : 0) | (state.IsFlagged ? MessageFlags.Flagged : 0)
+                | (state.IsAnswered ? MessageFlags.Answered : 0) | (state.IsDraft ? MessageFlags.Draft : 0);
+            using MimeMessage message = Parse(content);
+            var request = new AppendRequest(message, flags, state.Keywords ?? [], state.ReceivedAt ?? DateTimeOffset.Now);
+            UniqueId? uid = await target.AppendAsync(FormatOptions.Default, request, cancellationToken).ConfigureAwait(false);
+            return uid is { } id ? new MessageLocation(id.Validity, id.Id) : throw new MailException("Der Zielserver hat die Kopie nicht bestätigt.");
+        });
+
+        public Task<string> GetOrCreateFolderAsync(string? parent, string name, CancellationToken cancellationToken) => Run(async () =>
+        {
+            IMailFolder above = parent is null ? client.GetFolder(client.PersonalNamespaces[0]) : await FindAsync(parent, cancellationToken).ConfigureAwait(false);
+            char separator = above.DirectorySeparator;
+            name = name.Trim();
+            if (separator != '\0')
+            {
+                name = name.Replace(separator, '_');
+            }
+
+            string fullName = above.FullName.Length == 0 ? name : above.FullName + separator + name;
+            if (_folders.ContainsKey(fullName))
+            {
+                return fullName;
+            }
+
+            IMailFolder folder;
+            try
+            {
+                folder = await above.CreateAsync(name, true, cancellationToken).ConfigureAwait(false)
+                    ?? throw new MailException($"Der Ordner „{name}“ konnte nicht angelegt werden.");
+            }
+            catch (ArgumentException ex)
+            {
+                throw new MailException($"„{name}“ ist kein gültiger Ordnername.", innerException: ex);
+            }
+
+            _folders[folder.FullName] = folder;
+            try
+            {
+                // Mail programs often show subscribed folders only.
+                await folder.SubscribeAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ImapCommandException)
+            {
+                // The folder exists; that is what counts.
+            }
+
+            return folder.FullName;
+        });
+
+        private static MimeMessage Parse(byte[] content)
+        {
+            try
+            {
+                return MimeMessage.Load(new MemoryStream(content));
+            }
+            catch (FormatException ex)
+            {
+                throw new MailException("Die Mail ist beschädigt und kann nicht kopiert werden.", innerException: ex);
+            }
+        }
+
+        private async Task<IMailFolder> FindAsync(string fullName, CancellationToken cancellationToken)
+        {
+            if (!_folders.TryGetValue(fullName, out IMailFolder? folder))
+            {
+                folder = await client.GetFolderAsync(fullName, cancellationToken).ConfigureAwait(false);
+                _folders[fullName] = folder;
+            }
+
+            return folder;
+        }
 
         public Task DeleteFolderAsync(string fullName, CancellationToken cancellationToken) => Run(async () =>
         {

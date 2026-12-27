@@ -63,6 +63,7 @@ public partial class App : Application
         builder.Services.AddSingleton<AccountStore>();
         builder.Services.AddSingleton<IMailConnector, ImapConnector>();
         builder.Services.AddSingleton<ServerDeletion>();
+        builder.Services.AddSingleton<ServerMove>();
         builder.Services.AddSingleton<ArchiveRunner>();
         builder.Services.AddSingleton<ArchiveMaintenance>();
         builder.Services.AddSingleton<ServerCleanup>();

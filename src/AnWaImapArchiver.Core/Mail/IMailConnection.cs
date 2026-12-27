@@ -28,7 +28,16 @@ public sealed record ServerMessage(
     bool IsFlagged,
     bool IsSeen,
     string Recipients = "",
-    bool HasAttachments = false);
+    bool HasAttachments = false,
+    bool IsAnswered = false,
+    bool IsDraft = false,
+    IReadOnlyList<string>? Keywords = null);
+
+/// <summary>Place of a message in a folder.</summary>
+public sealed record MessageLocation(uint UidValidity, uint Uid);
+
+/// <summary>Copies of messages in another folder: the UIDVALIDITY there and the new UID of every original.</summary>
+public sealed record MessageCopies(uint UidValidity, IReadOnlyDictionary<uint, uint> Uids);
 
 /// <summary>Opens connections to IMAP servers.</summary>
 public interface IMailConnector
@@ -48,6 +57,9 @@ public interface IMailConnection : IAsyncDisposable
     /// messages that another client has marked as deleted.
     /// </summary>
     bool CanDeleteSingleMessages { get; }
+
+    /// <summary>True when the server moves messages itself (MOVE), without a moment in which they are missing or doubled.</summary>
+    bool CanMove { get; }
 
     Task<IReadOnlyList<MailFolder>> GetFoldersAsync(CancellationToken cancellationToken);
 
@@ -77,6 +89,23 @@ public interface IMailConnection : IAsyncDisposable
 
     /// <summary>Permanently deletes messages of the open, writable folder.</summary>
     Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
+
+    /// <summary>Moves messages of the open, writable folder to another folder; needs <see cref="CanMove"/>.</summary>
+    Task MoveAsync(IReadOnlyList<uint> uids, string folder, CancellationToken cancellationToken);
+
+    /// <summary>Copies messages of the open folder to another folder.</summary>
+    Task<MessageCopies> CopyAsync(IReadOnlyList<uint> uids, string folder, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores a message in a folder with the date, flags and keywords of <paramref name="state"/>, and returns where it is.
+    /// </summary>
+    Task<MessageLocation> AppendAsync(string folder, byte[] content, ServerMessage state, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Full name of a folder below another one, or at the top level for null. A missing folder is created and
+    /// subscribed. A separator in the name is replaced.
+    /// </summary>
+    Task<string> GetOrCreateFolderAsync(string? parent, string name, CancellationToken cancellationToken);
 
     /// <summary>Deletes a folder. The caller makes sure that it is empty and has no subfolders.</summary>
     Task DeleteFolderAsync(string fullName, CancellationToken cancellationToken);

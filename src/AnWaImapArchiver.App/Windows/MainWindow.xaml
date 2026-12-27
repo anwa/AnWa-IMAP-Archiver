@@ -235,10 +235,23 @@
                         <ListBox x:Name="FolderList"
                                  ItemsSource="{Binding Folders}"
                                  SelectedItem="{Binding SelectedFolder}"
+                                 SelectionMode="Extended"
+                                 ContextMenuOpening="OnListMenuOpening"
                                  Margin="-8,8,-8,0"
                                  HorizontalContentAlignment="Stretch"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  AutomationProperties.Name="Ordner">
+                            <ListBox.ContextMenu>
+                                <ContextMenu Opened="OnSelectionMenuOpened">
+                                    <MenuItem Header="Auswählen" Click="OnFolderSelectClick" />
+                                    <MenuItem Header="Mit Unterordnern auswählen" Click="OnFolderSelectTreeClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Nicht mehr auswählen" Click="OnFolderDeselectClick" />
+                                    <Separator />
+                                    <MenuItem Header="Ausgewählte verschieben…" Tag="Selection" Click="OnMoveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Ausgewählte archivieren…" Tag="Selection" Click="OnArchiveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Ausgewählte endgültig löschen…" Tag="Selection" Click="OnDeleteSelectionClick" />
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:FolderItem}">
                                     <DockPanel ToolTip="{Binding Hint}">
@@ -306,14 +319,20 @@
 
                         <Border DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="{Binding SelectionText}" Style="{StaticResource AnWaSoft.Text.Value}" Margin="0,0,0,8" />
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignFlatButton}" Height="28" Padding="8,0" Margin="8,0,0,0" Click="OnClearSelectionClick"
+                                            Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}" Content="Auswahl aufheben" />
+                                    <TextBlock Text="{Binding SelectionText}" Style="{StaticResource AnWaSoft.Text.Value}" MinHeight="28" Padding="0,5,0,0" TextWrapping="Wrap" />
+                                </DockPanel>
                                 <WrapPanel IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=aw:ChromeWindow}}">
                                     <Button Margin="0,0,8,0" Click="OnArchiveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Archivieren…"
                                             Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
                                             ToolTip="Ausgewählte Mails ins Archiv verschieben" />
+                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnMoveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Verschieben…"
+                                            Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTip="Ausgewählte Mails und Ordner auf dem Server in einen anderen Ordner oder ein anderes Konto verschieben" />
                                     <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnDeleteSelectionClick" IsEnabled="{Binding HasSelection}"
                                             Content="Endgültig löschen…" ToolTip="Ausgewählte Mails nach einer Rückfrage löschen" />
-                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Click="OnClearSelectionClick" IsEnabled="{Binding HasSelection}" Content="Auswahl aufheben" />
                                 </WrapPanel>
                             </DockPanel>
                         </Border>
@@ -349,7 +368,19 @@
                                   SizeChanged="OnMailGridSizeChanged"
                                   MouseDoubleClick="OnMailDoubleClick"
                                   PreviewKeyDown="OnMailKeyDown"
+                                  PreviewMouseRightButtonDown="OnMailRightButtonDown"
+                                  ContextMenuOpening="OnListMenuOpening"
                                   AutomationProperties.Name="Mails">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu Opened="OnSelectionMenuOpened">
+                                    <MenuItem Header="Auswählen" InputGestureText="Leertaste" Click="OnMailSelectClick" />
+                                    <MenuItem Header="Nicht mehr auswählen" Click="OnMailDeselectClick" />
+                                    <Separator />
+                                    <MenuItem Header="Ausgewählte verschieben…" Tag="Selection" Click="OnMoveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Ausgewählte archivieren…" Tag="Selection" Click="OnArchiveSelectionClick" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
+                                    <MenuItem Header="Ausgewählte endgültig löschen…" Tag="Selection" Click="OnDeleteSelectionClick" />
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Resources>
                                 <Style x:Key="MailText" TargetType="TextBlock">
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />

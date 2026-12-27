@@ -35,6 +35,8 @@ public sealed class TestArchive : IDisposable
 
     public ServerDeletion Deletion { get; } = new(new ImapConnector(), NullLogger<ServerDeletion>.Instance);
 
+    public ServerMove Move { get; } = new(new ImapConnector(), new ServerDeletion(new ImapConnector(), NullLogger<ServerDeletion>.Instance), NullLogger<ServerMove>.Instance);
+
     public ArchiveMaintenance Maintenance { get; } = new(NullLogger<ArchiveMaintenance>.Instance);
 
     public string[] Files => Directory.GetFiles(Root, "*.eml", SearchOption.AllDirectories);
@@ -45,7 +47,7 @@ public sealed class TestArchive : IDisposable
         Host = "127.0.0.1",
         Port = server.Port,
         Security = ConnectionSecurity.None,
-        UserName = FakeImapServer.UserName,
+        UserName = server.User,
     };
 
     public MailArchive Open(string index = "Index") => Archive = MailArchive.Open(Root, Path.Combine(_folder, index));

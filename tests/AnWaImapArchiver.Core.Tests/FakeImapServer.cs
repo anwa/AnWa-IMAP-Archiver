@@ -113,7 +113,12 @@ public sealed class FakeImapServer : IDisposable
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
+    /// <summary>User that can log in; two servers with different users are two mailboxes.</summary>
+    public string User { get; init; } = UserName;
+
     public bool SupportsUidPlus { get; init; } = true;
+
+    public bool SupportsMove { get; init; } = true;
 
     public List<FakeFolder> Folders { get; } = [];
 
@@ -134,6 +139,12 @@ public sealed class FakeImapServer : IDisposable
 
     /// <summary>Answers UNSUBSCRIBE with NO.</summary>
     public bool RefuseUnsubscribe { get; set; }
+
+    /// <summary>Refuses APPEND after this number of messages, like a full mailbox.</summary>
+    public int? FullAfterAppends { get; set; }
+
+    /// <summary>Changes every appended message, as some servers do.</summary>
+    public bool ChangesAppended { get; set; }
 
     /// <summary>Closes the connection before this command is answered, once.</summary>
     public string? DropOnceBefore { get; set; }
@@ -197,9 +208,35 @@ public sealed class FakeImapServer : IDisposable
     {
         FakeFolder? selected = null;
         int downloads = 0;
+        int appended = 0;
         await SendAsync("* OK ready\r\n");
         while (await ReadLineAsync(stream) is { } line)
         {
+            // The content of a message is binary.
+            if (Regex.Match(line, @"^(\S+) APPEND ""?(.+?)""? \((.*?)\) ""(.+?)"" \{(\d+)(\+?)\}$") is { Success: true } append)
+            {
+                await SendAsync(append.Groups[6].Length == 0 ? "+ go\r\n" : string.Empty);
+                byte[] content = new byte[int.Parse(append.Groups[5].Value, CultureInfo.InvariantCulture)];
+                await stream.ReadExactlyAsync(content);
+                await ReadLineAsync(stream);
+                lock (Commands)
+                {
+                    Commands.Add($"APPEND {append.Groups[2].Value} ({append.Groups[3].Value})");
+                }
+
+                if (appended++ >= FullAfterAppends)
+                {
+                    await SendAsync($"{append.Groups[1].Value} NO [OVERQUOTA] mailbox is full\r\n");
+                    continue;
+                }
+
+                FakeFolder target = Folders.First(f => f.Name == append.Groups[2].Value);
+                FakeMessage stored = target.AddRaw(ChangesAppended ? [.. "X-Changed: yes\r\n"u8, .. content] : content,
+                    DateTimeOffset.ParseExact(append.Groups[4].Value.Trim(), "d-MMM-yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture), append.Groups[3].Value);
+                await SendAsync((selected == target ? $"* {target.Messages.Count} EXISTS\r\n" : string.Empty) + $"{append.Groups[1].Value} OK [APPENDUID {target.UidValidity} {stored.Uid}] done\r\n");
+                continue;
+            }
+
             // Literals of the client, for example for a password that is not ASCII.
             while (Regex.Match(line, @"\{(\d+)(\+?)\}$") is { Success: true } literal)
             {
@@ -242,10 +279,10 @@ public sealed class FakeImapServer : IDisposable
             switch (command)
             {
                 case "CAPABILITY":
-                    await SendAsync($"* CAPABILITY IMAP4rev1 SPECIAL-USE{(SupportsUidPlus ? " UIDPLUS" : string.Empty)}\r\n{tag} OK done\r\n");
+                    await SendAsync($"* CAPABILITY IMAP4rev1 SPECIAL-USE{(SupportsUidPlus ? " UIDPLUS" : string.Empty)}{(SupportsMove ? " MOVE" : string.Empty)}\r\n{tag} OK done\r\n");
                     break;
                 case "LOGIN":
-                    string expected = $"{UserName}|{Password}";
+                    string expected = $"{User}|{Password}";
                     string given = string.Join('|', Regex.Matches(arguments, "\"((?:[^\"\\\\]|\\\\.)*)\"|(\\S+)")
                         .Select(m => m.Groups[2].Success ? m.Value : Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1")));
                     await SendAsync(given == expected ? $"{tag} OK done\r\n" : $"{tag} NO [AUTHENTICATIONFAILED] wrong\r\n");
@@ -322,6 +359,39 @@ public sealed class FakeImapServer : IDisposable
                         await SendAsync($"* {number} EXPUNGE\r\n");
                     }
 
+                    await SendAsync($"{tag} OK done\r\n");
+                    break;
+                case "UID COPY" or "UID MOVE":
+                    string[] copy = arguments.Split(' ', 2);
+                    FakeFolder? to = Folders.FirstOrDefault(f => f.Name == copy[1].Trim('"'));
+                    if (to is null)
+                    {
+                        await SendAsync($"{tag} NO [TRYCREATE] unknown\r\n");
+                        break;
+                    }
+
+                    FakeMessage[] originals = InSet(selected!, copy[0]);
+                    FakeMessage[] copies = [.. originals.Select(m => to.AddRaw(m.Content, m.Received, string.Join(' ', m.Flags)))];
+                    string code = $"[COPYUID {to.UidValidity} {string.Join(',', originals.Select(m => m.Uid))} {string.Join(',', copies.Select(m => m.Uid))}]";
+                    if (command == "UID MOVE")
+                    {
+                        await SendAsync($"* OK {code} moved\r\n");
+                        foreach (FakeMessage message in originals)
+                        {
+                            int number = selected!.Messages.IndexOf(message) + 1;
+                            selected.Messages.Remove(message);
+                            await SendAsync($"* {number} EXPUNGE\r\n");
+                        }
+                    }
+
+                    await SendAsync($"{tag} OK {(command == "UID COPY" ? code : string.Empty)} done\r\n");
+                    break;
+                case "CREATE":
+                    Add(arguments.Trim('"').TrimEnd('/'));
+                    await SendAsync($"{tag} OK done\r\n");
+                    break;
+                case "SUBSCRIBE":
+                    Subscriptions.Add(arguments.Trim('"'));
                     await SendAsync($"{tag} OK done\r\n");
                     break;
                 case "LOGOUT":
