@@ -1,0 +1,49 @@
+<aw:ChromeWindow x:Class="AnWaImapArchiver.Windows.HelpWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+                 xmlns:aw="https://anwa-soft.de/design/wpf"
+                 xmlns:core="clr-namespace:AnWaImapArchiver.Core;assembly=AnWaImapArchiver.Core"
+                 Style="{StaticResource AppWindow}"
+                 Title="Anleitung"
+                 Width="900"
+                 Height="620"
+                 MinWidth="640"
+                 MinHeight="420"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner">
+    <Grid Background="{DynamicResource AnWaSoft.Brush.PanelBackground}">
+        <Grid Margin="24,20,24,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
+                <ListBox x:Name="TopicList" SelectionChanged="OnTopicSelected" AutomationProperties.Name="Themen" />
+            </materialDesign:Card>
+            <materialDesign:Card Grid.Column="2" Style="{StaticResource AnWaSoft.Card}">
+                <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8,4,16,8">
+                        <TextBlock x:Name="TitleText" Style="{StaticResource AnWaSoft.Text.Headline}" Margin="0,0,0,12" />
+                        <ItemsControl x:Name="LineList" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type core:HelpLine}">
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock x:Name="Marker" DockPanel.Dock="Left" Width="24" Text="{Binding Marker}" Style="{StaticResource AnWaSoft.Text.Value}" />
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" />
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Marker}" Value="">
+                                            <Setter TargetName="Marker" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </materialDesign:Card>
+        </Grid>
+    </Grid>
+</aw:ChromeWindow>

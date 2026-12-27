@@ -32,6 +32,7 @@ public partial class MainWindow : ChromeWindow
     private readonly ServerCleanup _cleanup;
     private readonly IConfiguration _configuration;
     private readonly ILogger<MainWindow> _logger;
+    private HelpWindow? _help;
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
@@ -298,7 +299,43 @@ public partial class MainWindow : ChromeWindow
 
     #endregion
 
-    #region Theme and about
+    #region Thunderbird
+
+    private async void OnThunderbirdClick(object sender, RoutedEventArgs e)
+    {
+        const string title = "Thunderbird aufräumen";
+        IReadOnlyList<ThunderbirdItem> items;
+        try
+        {
+            items = await _model.GetThunderbirdAccountsAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The Thunderbird profile could not be read.");
+            MessageDialog.Show(this, $"Die Daten von Thunderbird konnten nicht gelesen werden: {ex.Message}", title, StatusKind.Error);
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            MessageDialog.Show(this, "In Thunderbird wurde auf diesem PC kein IMAP-Konto gefunden.", title, StatusKind.Neutral);
+            return;
+        }
+
+        var window = new ThunderbirdWindow(items) { Owner = this };
+        if (window.ShowDialog() != true
+            || (_model.IsThunderbirdOpen && !MessageDialog.Confirm(this, "Thunderbird ist geöffnet und muss für das Aufräumen beendet werden. Darf es jetzt geschlossen werden? Danach wird es wieder gestartet.",
+                title, "Thunderbird schließen", "Abbrechen", StatusKind.Warning)))
+        {
+            return;
+        }
+
+        await _model.CleanThunderbirdAsync(window.Selected, window.RemoveSubscriptions, window.ResetCache);
+    }
+
+    #endregion
+
+    #region Theme, guide and about
 
     private void OnThemeClick(object sender, RoutedEventArgs e)
     {
@@ -326,6 +363,32 @@ public partial class MainWindow : ChromeWindow
             ThemePreference.Dark => "Design: dunkel (klicken für System)",
             _ => $"Design: System, derzeit {(_theme.IsDark ? "dunkel" : "hell")} (klicken für hell)",
         };
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.Key == Key.F1)
+        {
+            e.Handled = true;
+            ShowHelp();
+        }
+
+        base.OnPreviewKeyDown(e);
+    }
+
+    private void OnHelpClick(object sender, RoutedEventArgs e) => ShowHelp();
+
+    private void ShowHelp()
+    {
+        if (_help is null)
+        {
+            _help = new HelpWindow { Owner = this };
+            _help.Closed += (_, _) => _help = null;
+            _help.Show();
+        }
+
+        _help.Activate();
     }
 
     private void OnAboutClick(object sender, RoutedEventArgs e) => new AboutWindow(_settings, _logPaths) { Owner = this }.ShowDialog();

@@ -64,6 +64,8 @@ dotnet format --verify-no-changes
 - Archiving means moving (user decision, 2026-12-27): the option "Löschen auf Server" is on by default. Folders stay on the server unless the user switches on the separate option, which is always off at first; special folders are never deleted.
 - Browsing and copying only read: folders are opened with EXAMINE and content is fetched with `BODY.PEEK[]`.
 - `ServerDeletion` is the only code that changes the server. After archiving and in the clean-up it deletes a mail only when its complete copy is proven right before: UIDVALIDITY, the SHA-256 of the archived file, and the same Message-ID and size on the server; otherwise the mail is loaded again and must have the same SHA-256. When this is not possible, the mail stays. These checks are never weakened.
+- `ServerDeletion` also unsubscribes folders, only those that it has just deleted or that are missing in the folder list of the server.
+- `ThunderbirdCache` never deletes anything: the local copy is moved aside and the message filters are kept. Thunderbird is closed only after the user agreed, and never killed.
 - Permanent deletion without an archived copy needs the exact UIDs that the user has seen and a confirmation that names the number of mails that are not archived.
 - `ServerCleanup` deletes only from a plan that the user has seen and confirmed, and checks age and flags again.
 - Deletion needs UIDPLUS. Without it an EXPUNGE would also remove mails that another client marked as deleted, so the clean-up is refused.
@@ -77,5 +79,5 @@ dotnet format --verify-no-changes
 ## Tests
 
 - Tests run the real IMAP client against `FakeImapServer` on the loopback interface and never contact another host. Use `127.0.0.1`, because `localhost` costs two seconds per connection.
-- GUI test runs set `ANWA_IMAP_ARCHIVER_DATA` to a scratchpad folder, so that they never touch the user's accounts and settings. Passwords of test accounts still go to the Windows Credential Manager; remove them afterwards.
+- GUI test runs set `ANWA_IMAP_ARCHIVER_DATA` to a scratchpad folder, so that they never touch the user's accounts and settings, and `ThunderbirdDirectory` to a made-up profile. Never confirm closing Thunderbird in such a run; it would close the user's own. Passwords of test accounts still go to the Windows Credential Manager; remove them afterwards.
 - Never claim GUI verification that was not performed.

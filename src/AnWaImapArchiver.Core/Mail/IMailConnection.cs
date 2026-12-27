@@ -80,6 +80,9 @@ public interface IMailConnection : IAsyncDisposable
 
     /// <summary>Deletes a folder. The caller makes sure that it is empty and has no subfolders.</summary>
     Task DeleteFolderAsync(string fullName, CancellationToken cancellationToken);
+
+    /// <summary>Unsubscribes folders that no longer exist on the server and returns their number.</summary>
+    Task<int> UnsubscribeMissingFoldersAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A failure of the mail server or the connection. The message is a German text for the user.</summary>

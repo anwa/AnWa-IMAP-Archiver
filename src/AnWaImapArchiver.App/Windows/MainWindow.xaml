@@ -29,11 +29,24 @@
                     AutomationProperties.Name="Archiv prüfen">
                 <materialDesign:PackIcon Kind="ShieldCheckOutline" Width="22" Height="22" />
             </Button>
+            <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
+                    Click="OnThunderbirdClick"
+                    IsEnabled="{Binding IsIdle}"
+                    ToolTip="Thunderbird aufräumen: gelöschte Mails und graue Ordner entfernen"
+                    AutomationProperties.Name="Thunderbird aufräumen">
+                <materialDesign:PackIcon Kind="EmailSyncOutline" Width="22" Height="22" />
+            </Button>
             <Button x:Name="ThemeButton"
                     Style="{StaticResource AnWaSoft.TitleBarButton}"
                     Click="OnThemeClick"
                     AutomationProperties.Name="Design">
                 <materialDesign:PackIcon x:Name="ThemeIcon" Kind="ThemeLightDark" Width="22" Height="22" />
+            </Button>
+            <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
+                    Click="OnHelpClick"
+                    ToolTip="Anleitung (F1)"
+                    AutomationProperties.Name="Anleitung">
+                <materialDesign:PackIcon Kind="HelpCircleOutline" Width="22" Height="22" />
             </Button>
             <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
                     Click="OnAboutClick"

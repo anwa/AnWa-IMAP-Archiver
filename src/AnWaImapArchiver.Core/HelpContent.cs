@@ -1,0 +1,82 @@
+namespace AnWaImapArchiver.Core;
+
+/// <summary>A paragraph of the guide; <c>Marker</c> is a number, a bullet or empty.</summary>
+public sealed record HelpLine(string Marker, string Text);
+
+/// <summary>A topic of the guide.</summary>
+public sealed record HelpTopic(string Title, IReadOnlyList<HelpLine> Lines)
+{
+    public override string ToString() => Title;
+}
+
+/// <summary>The guide of the application. Names of buttons are the same as in the windows.</summary>
+public static class HelpContent
+{
+    public static IReadOnlyList<HelpTopic> Topics { get; } =
+    [
+        new("Erste Schritte",
+        [
+            Text("Der Archiver holt Mails von deinen IMAP-Konten in ein eigenes Archiv auf der Festplatte oder einem NAS. Dort bleiben sie lesbar und durchsuchbar, auch ohne Internet."),
+            Step(1, "Über das Ordnersymbol in der Titelleiste den Archivordner wählen."),
+            Step(2, "Über das Plus unter „Konten“ ein Konto hinzufügen: Server, Benutzername und Passwort eingeben, dann „Verbindung testen und Ordner laden“."),
+            Step(3, "Das Konto anklicken. Unter „Server“ stehen die Ordner und Mails des Postfachs, unter „Archiv“ die archivierten."),
+            Step(4, "Zum Ausprobieren ein paar unwichtige Mails anhaken und „Archivieren…“ wählen."),
+            Text("Manche Anbieter verlangen ein App-Passwort, oder IMAP muss dort erst freigeschaltet werden."),
+        ]),
+        new("Mails ansehen und finden",
+        [
+            Text("Das Fenster zeigt von links nach rechts Konten, Ordner, Mails und die gewählte Mail. Die Breite der Bereiche lässt sich mit der Maus ziehen."),
+            Point("Lesen ändert nichts auf dem Server, auch nicht den Gelesen-Status."),
+            Point("Ein Klick auf eine Spaltenüberschrift sortiert, zum Beispiel nach Größe. Die Größen enthalten die Anhänge."),
+            Point("Die Filter begrenzen auf Größe, Datum, „Mit Anhang“, „Ungelesen“ und „Nicht archiviert“."),
+            Point("Das Suchfeld filtert sofort. Auf dem Server durchsucht erst „Volltext“ oder die Eingabetaste auch den Text der Mails; im Archiv ist der Text immer dabei."),
+            Point("Bilder aus dem Internet werden erst nach „Bilder laden“ geholt, weil Absender sonst sehen, dass die Mail gelesen wurde."),
+        ]),
+        new("Mails archivieren",
+        [
+            Text("Archivieren bedeutet verschieben: Die Mail kommt ins Archiv und wird danach auf dem Server gelöscht."),
+            Step(1, "Ordner oder einzelne Mails anhaken. Die Leertaste hakt markierte Mails an."),
+            Step(2, "„Archivieren…“ wählen. Für alle Mails eines Kontos gibt es links „Konto archivieren“, für alle Konten „Alle archivieren“."),
+            Step(3, "Im Dialog die Haken prüfen und starten."),
+            Point("„Löschen auf Server“ ist an. Ohne den Haken werden die Mails nur kopiert."),
+            Point("Eine Mail wird erst gelöscht, wenn ihre Kopie mit allen Anhängen im Archiv liegt und geprüft ist. Sonst bleibt sie auf dem Server."),
+            Point("Ordner bleiben stehen, außer „Leere Ordner auf dem Server ebenfalls löschen“ ist angehakt. Posteingang und Systemordner bleiben immer."),
+            Point("Ein abgebrochener Lauf macht beim nächsten Mal dort weiter."),
+        ]),
+        new("Löschen und Server aufräumen",
+        [
+            Point("„Endgültig löschen…“ löscht die angehakten Mails ohne Papierkorb, je nach Ansicht auf dem Server oder im Archiv. Das lässt sich nicht rückgängig machen."),
+            Point("Auf dem Server nennt die Rückfrage, wie viele der Mails nicht im Archiv und danach verloren sind."),
+            Point("„Server aufräumen…“ löscht alte Mails, die schon im Archiv liegen. Zuerst zeigt eine Vorschau, welche das sind."),
+        ]),
+        new("Archiv sichern und prüfen",
+        [
+            Text("Jede Mail ist eine eigene EML-Datei im Archivordner, sortiert wie auf dem Server. Andere Mailprogramme können diese Dateien öffnen."),
+            Point("Nach dem Archivieren ist das Archiv oft die einzige Kopie. Der Archivordner gehört deshalb in deine Datensicherung."),
+            Point("Das Schildsymbol in der Titelleiste prüft, ob alle Dateien noch unverändert sind."),
+            Point("Nur ein PC sollte in denselben Archivordner archivieren. Lesen kann ihn auch ein anderer PC."),
+        ]),
+        new("Thunderbird aufräumen",
+        [
+            Text("Thunderbird merkt sich Mails und Ordner auf dem PC. Nach dem Archivieren zeigt es deshalb manchmal gelöschte Mails oder graue Ordner."),
+            Step(1, "In der Titelleiste „Thunderbird aufräumen“ wählen (Symbol mit Brief und Pfeilen)."),
+            Step(2, "Konto und Umfang wählen. „Graue Ordner entfernen“ geht schnell; „Gelöschte Mails entfernen“ lässt Thunderbird das Konto neu laden."),
+            Step(3, "Ist Thunderbird offen, fragt das Programm, ob es geschlossen werden darf. Danach startet es Thunderbird wieder."),
+            Point("Die bisherige Kopie bleibt im Thunderbird-Profil im Ordner „ImapMail-Sicherung_…“. Wenn in Thunderbird alles stimmt, kann dieser Ordner gelöscht werden."),
+            Point("Leitet ein Filter in Thunderbird Mails in einen gelöschten Ordner, muss er dort angepasst werden."),
+        ]),
+        new("Wenn etwas nicht klappt",
+        [
+            Point("Anmeldung abgelehnt: Benutzername und Passwort prüfen und beim Anbieter nach App-Passwort und IMAP-Freischaltung sehen."),
+            Point("Archivordner nicht gefunden: Netzlaufwerk oder NAS verbinden und den Ordner über das Ordnersymbol erneut wählen."),
+            Point("Mail blieb auf dem Server: Die Meldung oben nennt den Ordner und den Grund. Ein neuer Lauf versucht es noch einmal."),
+            Point("Einzelheiten stehen im Protokoll. Das Info-Symbol in der Titelleiste zeigt, wo es liegt."),
+        ]),
+    ];
+
+    private static HelpLine Text(string text) => new(string.Empty, text);
+
+    private static HelpLine Point(string text) => new("•", text);
+
+    private static HelpLine Step(int number, string text) => new($"{number}.", text);
+}

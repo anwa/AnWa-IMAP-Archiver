@@ -2,6 +2,11 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.3.0 (unreleased)
+
+- New: "Thunderbird aufräumen" removes greyed-out folders and mails that Thunderbird still shows after archiving. It asks before it closes Thunderbird, keeps the old local copy as a backup and starts Thunderbird again.
+- New: guide in the application (question mark in the title bar or F1).
+
 ## v0.2.1 (unreleased)
 
 - Fixed: a folder that is deleted on the server is also unsubscribed, so that other mail programs such as Thunderbird no longer show it greyed out.

@@ -122,11 +122,7 @@ public sealed class ImapConnector : IMailConnector
         public Task<IReadOnlyList<MailFolder>> GetFoldersAsync(CancellationToken cancellationToken) => Run<IReadOnlyList<MailFolder>>(async () =>
         {
             _folders.Clear();
-            var all = new List<IMailFolder>();
-            foreach (FolderNamespace personal in client.PersonalNamespaces)
-            {
-                all.AddRange(await client.GetFoldersAsync(personal, StatusItems.None, false, cancellationToken).ConfigureAwait(false));
-            }
+            List<IMailFolder> all = await ListAsync(subscribedOnly: false, cancellationToken).ConfigureAwait(false);
 
             // A namespace such as "INBOX." does not list the inbox itself.
             if (client.Inbox is { } inbox)
@@ -270,6 +266,40 @@ public sealed class ImapConnector : IMailConnector
 
             return true;
         });
+
+        public Task<int> UnsubscribeMissingFoldersAsync(CancellationToken cancellationToken) => Run(async () =>
+        {
+            HashSet<string> existing = [.. (await ListAsync(subscribedOnly: false, cancellationToken).ConfigureAwait(false))
+                .Where(f => !f.Attributes.HasFlag(FolderAttributes.NonExistent)).Select(f => f.FullName)];
+            if (existing.Count == 0)
+            {
+                // A mailbox always has folders; without a list nothing can be called missing.
+                return 0;
+            }
+
+            int count = 0;
+            foreach (IMailFolder folder in await ListAsync(subscribedOnly: true, cancellationToken).ConfigureAwait(false))
+            {
+                if (folder.FullName.Length > 0 && !existing.Contains(folder.FullName) && !folder.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase))
+                {
+                    await folder.UnsubscribeAsync(cancellationToken).ConfigureAwait(false);
+                    count++;
+                }
+            }
+
+            return count;
+        });
+
+        private async Task<List<IMailFolder>> ListAsync(bool subscribedOnly, CancellationToken cancellationToken)
+        {
+            var all = new List<IMailFolder>();
+            foreach (FolderNamespace personal in client.PersonalNamespaces)
+            {
+                all.AddRange(await client.GetFoldersAsync(personal, StatusItems.None, subscribedOnly, cancellationToken).ConfigureAwait(false));
+            }
+
+            return all;
+        }
 
         public async ValueTask DisposeAsync()
         {

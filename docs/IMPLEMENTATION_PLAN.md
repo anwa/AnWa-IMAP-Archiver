@@ -21,6 +21,13 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Window in the foreground at start
 - [ ] Tested by the user with real accounts
 
+## M3 – Thunderbird clean-up and guide (`feature/mailbox`, v0.3.0)
+
+- [x] Unsubscribe missing folders, reset the local copy of an account with a backup
+- [x] Close Thunderbird after a question and start it again
+- [x] Guide in the application
+- [ ] Tested by the user with real accounts
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

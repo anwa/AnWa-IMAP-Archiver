@@ -4,6 +4,9 @@ using System.ComponentModel;
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Mail;
 using AnWaImapArchiver.Core.Services;
+using AnWaImapArchiver.Core.Thunderbird;
+using AnWaImapArchiver.Services;
+using AnWaImapArchiver.Windows;
 
 using AnWaSoft.Design.Wpf.Status;
 
@@ -19,7 +22,7 @@ namespace AnWaImapArchiver.ViewModels;
 /// time; the properties are changed on the UI thread only.
 /// </summary>
 public sealed class MainViewModel(ISettingsService settings, AccountStore accountStore, ICredentialStore credentials, IUserDataLocation userData,
-    ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
+    ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
 {
     private List<MailAccount> _accounts = [];
     private List<ArchivedAccount> _archivedAccounts = [];
@@ -456,6 +459,75 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
     }
 
     private static void Post(Action action) => System.Windows.Application.Current.Dispatcher.Invoke(action);
+
+    #endregion
+
+    #region Thunderbird
+
+    public bool IsThunderbirdOpen => thunderbird.IsInUse();
+
+    /// <summary>The IMAP accounts of Thunderbird with the size of their local copy.</summary>
+    public Task<IReadOnlyList<ThunderbirdItem>> GetThunderbirdAccountsAsync()
+    {
+        List<MailAccount> accounts = _accounts;
+        return Task.Run<IReadOnlyList<ThunderbirdItem>>(() =>
+            [.. thunderbird.GetAccounts().Select(t => new ThunderbirdItem(t, ThunderbirdCache.GetSize(t), accounts.FirstOrDefault(a => a.Identity == t.Identity)))]);
+    }
+
+    /// <summary>
+    /// Closes Thunderbird when it is open, removes the subscriptions of missing folders on the server, moves the local
+    /// copies aside and starts Thunderbird again.
+    /// </summary>
+    public Task CleanThunderbirdAsync(IReadOnlyList<ThunderbirdItem> items, bool removeSubscriptions, bool resetCache) => RunAsync("Thunderbird wird aufgeräumt", async cancellation =>
+    {
+        string? program = null;
+        var lines = new List<string>();
+        bool ok = true;
+        try
+        {
+            if (thunderbird.IsInUse())
+            {
+                Post(() => ShowProgress("Thunderbird wird geschlossen. Bitte dort offene Fragen beantworten, zum Beispiel zu einem Entwurf.", 0, 0));
+                program = await ThunderbirdProcess.CloseAsync(cancellation);
+            }
+
+            foreach (MailAccount account in items.Select(i => i.Match).OfType<MailAccount>().Where(_ => removeSubscriptions))
+            {
+                Post(() => ShowProgress($"{account.Name}: Gelöschte Ordner werden abgemeldet", 0, 0));
+                try
+                {
+                    string password = credentials.Read(account.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert.");
+                    int count = await deletion.RemoveStaleSubscriptionsAsync(account, password, cancellation);
+                    lines.Add($"{account.Name}: " + (count switch { 0 => "keine gelöschten Ordner zum Abmelden gefunden", 1 => "1 gelöschter Ordner abgemeldet", _ => $"{count:N0} gelöschte Ordner abgemeldet" }) + ".");
+                }
+                catch (Exception ex) when (ex is MailException or Win32Exception)
+                {
+                    logger.LogError(ex, "Missing folders of account {Account} could not be unsubscribed.", account.Id);
+                    ok = false;
+                    lines.Add($"{account.Name}: Graue Ordner konnten nicht entfernt werden. {ex.Message}");
+                }
+            }
+
+            cancellation.ThrowIfCancellationRequested();
+            if (resetCache)
+            {
+                IReadOnlyList<string> backups = ThunderbirdCache.Reset([.. items.Select(i => i.Account)], DateTime.Now);
+                logger.LogInformation("Moved the local copy of {Count} Thunderbird accounts aside.", items.Count);
+                lines.Add("Thunderbird lädt die Mails jetzt neu vom Server. Das kann dauern.");
+                lines.AddRange(backups.Select(b => $"Sicherung der bisherigen Kopie: {b}"));
+            }
+        }
+        finally
+        {
+            if (program is not null && !ThunderbirdProcess.Start(program))
+            {
+                logger.LogWarning("Thunderbird could not be started again.");
+                lines.Add("Thunderbird konnte nicht wieder gestartet werden. Bitte selbst starten.");
+            }
+        }
+
+        return () => ShowBanner(ok ? StatusKind.Ok : StatusKind.Warning, ok ? "Thunderbird ist aufgeräumt" : "Thunderbird ist nur teilweise aufgeräumt", string.Join(Environment.NewLine, lines));
+    });
 
     #endregion
 

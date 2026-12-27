@@ -11,7 +11,8 @@ public sealed record DeletionResult(int Deleted, int FoldersDeleted, bool Cancel
 
 /// <summary>
 /// The only code that changes the server. It deletes archived mails after it has verified their copy, mails that the
-/// user has chosen for permanent deletion, and empty folders when the user has asked for that.
+/// user has chosen for permanent deletion, and empty folders when the user has asked for that. It also removes the
+/// subscriptions of folders that no longer exist.
 /// </summary>
 public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDeletion> logger)
 {
@@ -152,6 +153,22 @@ public sealed class ServerDeletion(IMailConnector connector, ILogger<ServerDelet
         }
 
         return deleted;
+    }
+
+    /// <summary>
+    /// Unsubscribes folders that no longer exist, so that other mail programs stop showing them. Folders and mails are
+    /// not changed.
+    /// </summary>
+    public async Task<int> RemoveStaleSubscriptionsAsync(MailAccount account, string password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        IMailConnection connection = await connector.ConnectAsync(account, password, cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            int count = await connection.UnsubscribeMissingFoldersAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Unsubscribed {Count} missing folders on the server for account {Account}.", count, account.Id);
+            return count;
+        }
     }
 
     internal static bool HasSameMessageId(ServerMessage message, IndexedMessage indexed) =>

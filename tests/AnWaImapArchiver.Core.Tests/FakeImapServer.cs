@@ -117,6 +117,9 @@ public sealed class FakeImapServer : IDisposable
 
     public List<FakeFolder> Folders { get; } = [];
 
+    /// <summary>Subscribed folder names, which may no longer exist.</summary>
+    public List<string> Subscriptions { get; } = [];
+
     /// <summary>All received command lines without the login.</summary>
     public List<string> Commands { get; } = [];
 
@@ -247,7 +250,10 @@ public sealed class FakeImapServer : IDisposable
                         .Select(m => m.Groups[2].Success ? m.Value : Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1")));
                     await SendAsync(given == expected ? $"{tag} OK done\r\n" : $"{tag} NO [AUTHENTICATIONFAILED] wrong\r\n");
                     break;
-                case "LIST" or "LSUB":
+                case "LSUB":
+                    await SendAsync(string.Concat(Subscriptions.Select(s => $"* LSUB () \"/\" \"{s}\"\r\n")) + $"{tag} OK done\r\n");
+                    break;
+                case "LIST":
                     await SendAsync(List(arguments) + $"{tag} OK done\r\n");
                     break;
                 case "SELECT" or "EXAMINE":
@@ -327,6 +333,7 @@ public sealed class FakeImapServer : IDisposable
                     break;
                 case "UNSUBSCRIBE":
                     await SendAsync(RefuseUnsubscribe ? $"{tag} NO not subscribed\r\n" : $"{tag} OK done\r\n");
+                    Subscriptions.Remove(arguments.Trim('"'));
                     break;
                 case "NOOP" or "UNSELECT" or "CLOSE":
                     await SendAsync($"{tag} OK done\r\n");

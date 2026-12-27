@@ -150,6 +150,20 @@ public sealed class MoveAndDeleteTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_subscriptions_of_missing_folders_are_removed()
+    {
+        _test.Server.Add("Arbeit").Add("Eins");
+        _test.Server.Add("Leer");
+        _test.Server.Subscriptions.AddRange(["INBOX", "Arbeit", "Arbeit/Weg", "Alt", "Alt/Weg"]);
+
+        int removed = await _test.Deletion.RemoveStaleSubscriptionsAsync(_test.Account, FakeImapServer.Password, TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, removed);
+        Assert.Equal(["INBOX", "Arbeit"], _test.Server.Subscriptions);
+        Assert.Equal(["INBOX", "Arbeit", "Leer"], _test.Server.Folders.Select(f => f.Name));
+    }
+
+    [Fact]
     public async Task Permanent_deletion_removes_exactly_the_chosen_mails()
     {
         _test.Inbox.Add("Eins");

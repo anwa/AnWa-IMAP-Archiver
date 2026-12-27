@@ -15,6 +15,8 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 - **Sorting and filters** by size, date, attachments, unread and not archived mails.
 - **Mail view** with HTML mails and their pictures. Scripts never run, and pictures from the internet are loaded only on request. Documents and pictures can be opened, all attachments can be saved. The view needs the Microsoft Edge WebView2 runtime, which is part of Windows 11; without it mails are shown as text.
 - **Archive check** compares every file with its SHA-256 checksum. The next run loads missing or changed mails again when the server still has them.
+- **Thunderbird clean-up** removes what Thunderbird still shows after archiving: it unsubscribes folders that no longer exist on the server and lets Thunderbird load an account again.
+- **Guide** in the application (F1).
 - **Server clean-up** deletes old archived mails on the server, only after a preview and a confirmation.
 
 ## Accounts
@@ -62,6 +64,15 @@ The clean-up deletes mails that arrived on the server before a chosen age. Flagg
 - the server supports the IMAP extension UIDPLUS.
 
 The deletion on the server is permanent. What it means at a provider with labels, such as Gmail, depends on the IMAP settings there; try it with a few mails first.
+
+## Thunderbird clean-up
+
+The clean-up needs Thunderbird closed. It asks before it closes Thunderbird, never forces it, and starts it again afterwards.
+
+- "Graue Ordner entfernen" unsubscribes folders that are missing in the folder list of the server. It needs the same account (user and server) in this tool.
+- "Gelöschte Mails entfernen" moves the local copy of the account into `ImapMail-Sicherung_<time>` in the Thunderbird profile and keeps the message filters. Thunderbird then loads everything again. The backup can be deleted when Thunderbird shows everything correctly.
+
+Profiles are searched in `%APPDATA%\Thunderbird`. The configuration value `ThunderbirdDirectory` (environment variable or `appsettings.json`) names another folder.
 
 ## Data
 
