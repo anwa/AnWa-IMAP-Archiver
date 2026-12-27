@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.8.0 (unreleased)
+## v0.8.0 (2026-12-27)
 
 - New: filters for the folder list and for the target folders in the dialog for moving. Both are remembered. The row above the folders then stands for the filtered folders only.
 
