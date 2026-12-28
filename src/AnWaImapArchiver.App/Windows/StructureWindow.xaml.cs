@@ -5,6 +5,7 @@ using System.Windows.Input;
 
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Mail;
+using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
 using AnWaImapArchiver.ViewModels;
 
@@ -20,8 +21,14 @@ using Microsoft.Win32;
 namespace AnWaImapArchiver.Windows;
 
 /// <summary>A planned folder in the list; <c>Match</c> is null while no mailbox is compared.</summary>
-public sealed record StructureRow(PlannedFolder Planned, FolderMatch? Match, bool IsChecked)
+public sealed record StructureRow(PlannedFolder Planned, FolderMatch? Match, bool IsChecked, int Rules)
 {
+    public string RuleText => Rules == 1 ? "1 Regel" : $"{Rules} Regeln";
+
+    public string RuleName => $"{RuleText} zu {Planned.Folder}";
+
+    public Visibility RuleVisibility => Rules > 0 ? Visibility.Visible : Visibility.Collapsed;
+
     public string Name => Planned.Path[^1];
 
     public string Description => Planned.Description.ReplaceLineEndings(" ");
@@ -46,7 +53,7 @@ public sealed record StructureRow(PlannedFolder Planned, FolderMatch? Match, boo
 
     public string? StatusHint => Match?.Existing is { } existing ? $"Im Konto: {existing.FullName}" : null;
 
-    public string AccessibleName => Planned.Folder + (Match is null ? string.Empty : $", {Status}");
+    public string AccessibleName => Planned.Folder + (Match is null ? string.Empty : $", {Status}") + (Rules == 0 ? string.Empty : $", {RuleText}");
 }
 
 /// <summary>Edits the planned folder structure, compares it with a mailbox and creates missing folders there. Every change is saved at once.</summary>
@@ -55,10 +62,12 @@ public partial class StructureWindow : ChromeWindow
     private const string FileFilter = "Ordnerstruktur (*.json)|*.json";
     private readonly MainViewModel _model;
     private readonly StructureStore _store;
+    private readonly RuleStore _ruleStore;
     private readonly ILogger _logger;
     private readonly HashSet<string> _skipped = new(StringComparer.Ordinal);
-    private readonly List<MailAccount> _changed = [];
+    private readonly HashSet<MailAccount> _changed = [];
     private IReadOnlyList<PlannedFolder> _folders;
+    private List<Rule> _rules;
     private IReadOnlyList<MailFolder>? _existing;
     private string? _selected;
     private PlannedFolder? _shown;
@@ -66,12 +75,14 @@ public partial class StructureWindow : ChromeWindow
     private CancellationTokenSource _loading = new();
     private CancellationTokenSource? _operation;
 
-    public StructureWindow(MainViewModel model, StructureStore store, IReadOnlyList<PlannedFolder> folders, ILogger logger)
+    public StructureWindow(MainViewModel model, StructureStore store, RuleStore ruleStore, IReadOnlyList<PlannedFolder> folders, List<Rule> rules, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(model);
         _model = model;
         _store = store;
+        _ruleStore = ruleStore;
         _folders = folders;
+        _rules = rules;
         _logger = logger;
         InitializeComponent();
         AccountBox.ItemsSource = (MoveAccount[])[.. model.Accounts.Select(a => new MoveAccount($"{a.Name} – Server", a.Identity, a)),
@@ -81,8 +92,8 @@ public partial class StructureWindow : ChromeWindow
         ShowRows();
     }
 
-    /// <summary>Accounts with new folders on the server.</summary>
-    public IReadOnlyList<MailAccount> ChangedAccounts => _changed;
+    /// <summary>Accounts with new folders on the server, or with mails moved by rules.</summary>
+    public IReadOnlyCollection<MailAccount> ChangedAccounts => _changed;
 
     private MoveAccount? Account => AccountBox.SelectedItem as MoveAccount;
 
@@ -148,6 +159,21 @@ public partial class StructureWindow : ChromeWindow
     {
         if (_selected is not { } folder)
         {
+            return;
+        }
+
+        // Rules must not point to a folder that nobody plans any more.
+        Rule[] affected = [.. _rules.Where(r => RuleReferences.UsesInside(r, folder))];
+        if (affected.Length > 0)
+        {
+            string[] others = [.. _folders.Select(f => f.Folder).Where(f => !FolderStructure.IsInside(f, folder))];
+            var dialog = new ReplaceFolderDialog(folder, [.. affected.Select(r => r.Name)], others) { Owner = this };
+            if (dialog.ShowDialog() == true && dialog.Replacement is { } replacement)
+            {
+                _selected = replacement;
+                ApplyWithRules(FolderStructure.Remove(_folders, folder), folder, replacement, withSubfolders: false);
+            }
+
             return;
         }
 
@@ -219,9 +245,11 @@ public partial class StructureWindow : ChromeWindow
             }
 
             string selected = folder;
+            bool isRenamed = false;
             if (NameBox.Text.Trim() != current.Path[^1])
             {
                 folders = FolderStructure.Rename(folders, folder, NameBox.Text, out selected);
+                isRenamed = true;
             }
 
             if (ReferenceEquals(folders, _folders))
@@ -230,7 +258,7 @@ public partial class StructureWindow : ChromeWindow
             }
 
             _selected = selected;
-            return Apply(folders);
+            return isRenamed ? ApplyWithRules(folders, folder, selected) : Apply(folders);
         }
         catch (StructureException ex)
         {
@@ -257,6 +285,77 @@ public partial class StructureWindow : ChromeWindow
         }
     }
 
+    /// <summary>Saves the folders, and the rules when they follow from <paramref name="folder"/> to <paramref name="by"/>.</summary>
+    private bool ApplyWithRules(IReadOnlyList<PlannedFolder> folders, string folder, string by, bool withSubfolders = true)
+    {
+        List<Rule> rules = RuleStore.Copy(_rules);
+        int count = RuleReferences.Replace(rules, folder, by, withSubfolders);
+        if (count > 0)
+        {
+            try
+            {
+                _ruleStore.Save(rules);
+                _rules = rules;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Without the rules the folder keeps its name, so that both fit together.
+                _logger.LogError(ex, "The rules could not follow a changed folder.");
+                _selected = folder;
+                _shown = null;
+                ShowRows();
+                ShowState(StatusKind.Error, $"Die Regeln konnten nicht angepasst werden, deshalb bleibt der Ordner unverändert: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (!Apply(folders))
+        {
+            return false;
+        }
+
+        if (count > 0)
+        {
+            ShowState(StatusKind.Ok, $"{(count == 1 ? "1 Regel verweist" : $"{count} Regeln verweisen")} jetzt auf „{by}“.");
+        }
+
+        return true;
+    }
+
+    private void OnRulesClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: StructureRow row } button)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (Rule rule in _rules.Where(r => RuleReferences.Uses(r, row.Planned.Folder)))
+        {
+            // Text in a block: a header would take "_" as a shortcut key.
+            var item = new MenuItem { Header = new TextBlock { Text = rule.Name + (rule.IsEnabled ? string.Empty : " (aus)") }, ToolTip = "Regel öffnen" };
+            System.Windows.Automation.AutomationProperties.SetName(item, rule.Name);
+            item.Click += (_, _) => OpenRule(rule.Id);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private void OpenRule(string id)
+    {
+        if (!Commit())
+        {
+            return;
+        }
+
+        var window = new RulesWindow(_model, _ruleStore, _rules, _folders, _logger, id) { Owner = this };
+        window.ShowDialog();
+        _changed.UnionWith(window.ChangedAccounts);
+        _rules = [.. window.Rules];
+        ShowRows();
+    }
+
     private void OnImportClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Title = "Ordnerstruktur importieren", Filter = FileFilter };
@@ -268,7 +367,9 @@ public partial class StructureWindow : ChromeWindow
         try
         {
             IReadOnlyList<PlannedFolder> folders = StructureStore.Import(dialog.FileName);
-            if (_folders.Count == 0 || MessageDialog.Confirm(this, $"Die Datei enthält {Count(folders.Count)}. Sie ersetzen die jetzige Struktur mit {Count(_folders.Count)}. In den Konten ändert sich nichts.",
+            int orphans = _rules.Count(r => _folders.Any(f => RuleReferences.Uses(r, f.Folder) && !folders.Any(n => FolderStructure.IsSame(n.Folder, f.Folder))));
+            string hint = orphans == 0 ? string.Empty : $" {(orphans == 1 ? "Eine Regel nennt" : $"{orphans} Regeln nennen")} Ordner, die in der Datei fehlen.";
+            if (_folders.Count == 0 || MessageDialog.Confirm(this, $"Die Datei enthält {Count(folders.Count)}. Sie ersetzen die jetzige Struktur mit {Count(_folders.Count)}. In den Konten ändert sich nichts.{hint}",
                 "Ordnerstruktur importieren", "Ersetzen", "Abbrechen", StatusKind.Warning))
             {
                 _selected = null;
@@ -415,7 +516,7 @@ public partial class StructureWindow : ChromeWindow
             ContentPanel.IsEnabled = true;
         }
 
-        if (account.Account is { } server && !_changed.Contains(server))
+        if (account.Account is { } server)
         {
             _changed.Add(server);
         }
@@ -431,7 +532,7 @@ public partial class StructureWindow : ChromeWindow
     private void ShowRows()
     {
         StructureComparison? comparison = _existing is null ? null : FolderStructure.Compare(_folders, _existing);
-        StructureRow[] rows = [.. _folders.Select((f, i) => new StructureRow(f, comparison?.Folders[i], !_skipped.Contains(f.Folder)))];
+        StructureRow[] rows = [.. _folders.Select((f, i) => new StructureRow(f, comparison?.Folders[i], !_skipped.Contains(f.Folder), _rules.Count(r => RuleReferences.Uses(r, f.Folder))))];
         _updating = true;
         FolderList.ItemsSource = rows;
         FolderList.SelectedItem = rows.FirstOrDefault(r => r.Planned.Folder == _selected);

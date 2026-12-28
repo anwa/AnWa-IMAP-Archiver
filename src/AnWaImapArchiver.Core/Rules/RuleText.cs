@@ -76,7 +76,7 @@ public static class RuleText
 
     private static string Describe(RuleCheck check)
     {
-        string number = check.Number?.ToString("0.##", s_german) ?? "?";
+        string number = check.Number?.ToString("0.######", s_german) ?? "?";
         string relation = check.Test == RuleTest.Greater ? "über" : "unter";
         string values = Join(check.Values);
         return check.Property switch

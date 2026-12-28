@@ -1,6 +1,6 @@
-# Rules: Draft
+# Rules
 
-Status: draft for milestone M10, not implemented and not yet confirmed by the user. The clickable mock-up with invented mails is `dist/Entwurf-Regeln.html` (git-ignored).
+Design of the rules of milestone M10. The user confirmed the draft on 2026-12-28; rules are started by hand only.
 
 ## Model
 
@@ -32,15 +32,19 @@ A property that is unknown, for example text that is not loaded, is neither true
 
 | Action | Code that does the work |
 |---|---|
-| Move, copy on the server | `ServerMove` |
+| Move, copy on the server | `ServerMove`; a copy leaves out mails that the target already has |
 | Archive | the archive run, with its complete check before an original is deleted |
 | Trash | `ServerMove` into the trash folder; permanent deletion is not an action of a rule |
 | Move in the archive | `ArchiveMove` |
-| Flag, mark as read | new, changes flags only |
+| Flag, mark as read | `ServerFlags`, which only adds flags |
 
-- Evaluation is a pure function in Core: rules and mail data in, plan out. It has no access to a server or to files.
-- Every run starts with the dry run. Only the plan that the user has seen is carried out, with the exact UIDs; UIDVALIDITY is checked again.
-- A missing target folder stops the rule before the run. Folders are created in the structure window only.
+- `RuleEvaluator` is a pure function: rules and mail data in, decision out. It has no access to a server or to files.
+- `RulePlanner` reads what the rules need, and the text of a mail only when it decides. `RuleRunner` carries out mails of the plan through the classes above.
+- An enabled rule with a problem (`RuleValidation`) stops the dry run, because it would change what the later rules get.
+- Every run starts with the dry run. Only the plan that the user has seen is carried out, with the exact UIDs; UIDVALIDITY, Message-ID, size and flags are checked again, and a mail that has changed stays.
+- A mail whose target folder is missing stays, and no later rule takes it. Folders are created in the structure window only.
+- Flags and copies come before the mail is moved. A mail whose copy is not certain stays.
+- In the archive only "move" and "keep" exist; unread and flagged are not known there.
 - One failing account does not stop the others.
 
 ## Views
@@ -55,15 +59,3 @@ A property that is unknown, for example text that is not loaded, is neither true
 - `rules.json` in the user data folder, written through `JsonFile.WriteAtomically`.
 - Export and import use the same model with a format name and a version. An import shows its rules first, and imported rules are switched off.
 - Renaming a folder in the structure changes the rules that refer to it. Removing one is refused while rules refer to it, or the user chooses another folder.
-
-## Order of work
-
-1. Model, evaluation and storage, with tests
-2. Form and dry run
-3. Actions on server and archive
-4. Graphical editor
-5. Links to the folder structure, export and import
-
-## Open decision
-
-Whether rules later also run by themselves, for example when the program is open. The draft starts them by hand only.

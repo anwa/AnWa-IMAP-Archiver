@@ -25,7 +25,7 @@ public sealed record PlannedAction(RuleAction Action, MailFolder? Target, string
 
 /// <summary>
 /// A mail in the dry run. <c>Uid</c> and <c>UidValidity</c> name it on the server, <c>ArchiveId</c> in the archive.
-/// <c>Hint</c> is a German text for a mail that is unclear or blocked.
+/// <c>Hint</c> is a German text for a mail that is unclear or blocked. The text of the mail is not kept, because a mailbox can hold very many.
 /// </summary>
 public sealed record PlannedMail(string Identity, MailFolder Folder, uint UidValidity, uint Uid, long ArchiveId, MailFacts Facts, RuleDecision Decision,
     PlannedState State, IReadOnlyList<PlannedAction> Actions, string? Hint, string? MessageId = null)

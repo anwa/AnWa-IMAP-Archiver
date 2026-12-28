@@ -62,16 +62,17 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Empty archive folders of the structure are shown and offered as targets
 - [ ] Tested by the user with real accounts
 
-## M10 – Rules (v0.10.0)
+## M10 – Rules (`feature/rules`, v0.10.0)
 
-Goal (user decision, 2026-12-28): the best possible program to filter, sort and archive mails. The rules follow what is useful, not what Thunderbird or another mail program can express; an export there is an extra that reports what it cannot carry over. The graphical editor is a complete view for branched flows, not a preview. The draft is in `docs/RULES.md`.
+Goal (user decision, 2026-12-28): the best possible program to filter, sort and archive mails. The rules follow what is useful, not what Thunderbird or another mail program can express; an export there is an extra that reports what it cannot carry over. The graphical editor is a complete view for branched flows, not a preview. The design is in `docs/RULES.md`.
 
-- [ ] Rules with nested conditions (and, or, not) on sender, recipient, subject, text, any header, attachment, size, age and state
-- [ ] Actions on the server: move, copy, flag, archive, trash; in the archive: move. All of them use the existing safe code
-- [ ] Dry run with the matches per rule, overlaps and the rest, before anything is changed
-- [ ] Two views of the same rules: a form, and a graphical editor with connected blocks as in Node-RED or n8n
-- [ ] The folder structure shows how many rules refer to a folder, lists them and jumps to a rule
-- [ ] Export and import in an own format
+- [x] Rules with nested conditions (and, or, not) on sender, recipient, subject, text, any header, attachment, size, age and state
+- [x] Actions on the server: move, copy, flag, archive, trash; in the archive: move. All of them use the existing safe code
+- [x] Dry run with the matches per rule, overlaps and the rest, before anything is changed
+- [x] Two views of the same rules: a form, and a graphical editor with connected blocks as in Node-RED or n8n
+- [x] The folder structure shows how many rules refer to a folder, lists them and jumps to a rule
+- [x] Export and import in an own format
+- [ ] Tested by the user with real accounts
 
 ## M11 – Rules and Thunderbird (v0.11.0)
 

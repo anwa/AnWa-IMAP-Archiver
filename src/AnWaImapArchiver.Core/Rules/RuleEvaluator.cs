@@ -44,7 +44,11 @@ public sealed record RuleWalk(Rule Rule, IReadOnlyList<RuleAction> Actions, IRea
 /// Result of all rules for a mail. <c>Rule</c> is the one that gives the mail its place, or the last one that acted;
 /// <c>Others</c> are later rules that would have given it a place, too. An unclear mail is not touched.
 /// </summary>
-public sealed record RuleDecision(Rule? Rule, IReadOnlyList<RuleAction> Actions, IReadOnlyList<Rule> Others, bool IsUnclear);
+public sealed record RuleDecision(Rule? Rule, IReadOnlyList<RuleAction> Actions, IReadOnlyList<Rule> Others, bool IsUnclear)
+{
+    /// <summary>The way of the mail through <c>Rule</c>.</summary>
+    public IReadOnlyList<RuleVisit> Visits { get; init; } = [];
+}
 
 /// <summary>Applies rules to what is known about a mail. It has no access to servers or files.</summary>
 public static class RuleEvaluator
@@ -58,6 +62,7 @@ public static class RuleEvaluator
         var actions = new List<RuleAction>();
         var others = new List<Rule>();
         Rule? acting = null;
+        IReadOnlyList<RuleVisit> visits = [];
         bool placed = false;
         foreach (Rule rule in rules)
         {
@@ -75,18 +80,19 @@ public static class RuleEvaluator
             if (walk.IsUnclear)
             {
                 // A later rule must not take a mail that may belong to this one.
-                return new RuleDecision(rule, [], [], true);
+                return new RuleDecision(rule, [], [], true) { Visits = walk.Visits };
             }
 
             if (walk.Actions.Count > 0)
             {
                 acting = rule;
+                visits = walk.Visits;
                 actions.AddRange(walk.Actions);
                 placed = walk.Placement is not null;
             }
         }
 
-        return new RuleDecision(acting, actions, others, false);
+        return new RuleDecision(acting, actions, others, false) { Visits = visits };
     }
 
     public static RuleWalk Walk(Rule rule, MailFacts mail, DateTimeOffset now)

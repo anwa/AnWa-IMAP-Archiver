@@ -1,0 +1,24 @@
+<aw:ChromeWindow x:Class="AnWaImapArchiver.Windows.ReplaceFolderDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+                 xmlns:aw="https://anwa-soft.de/design/wpf"
+                 Style="{StaticResource AppDialog}"
+                 Title="Ordner entfernen"
+                 Width="480"
+                 SizeToContent="Height">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource AnWaSoft.DialogButtonBar}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="Abbrechen" MinWidth="96" Margin="0,0,8,0" IsCancel="True" />
+                <Button x:Name="OkButton" Content="Ersetzen und entfernen" IsDefault="True" IsEnabled="False" Click="OnOkClick" />
+            </StackPanel>
+        </Border>
+        <StackPanel Margin="{StaticResource AnWaSoft.Padding.Dialog}">
+            <TextBlock x:Name="IntroText" TextWrapping="Wrap" />
+            <TextBlock x:Name="RuleText" Margin="0,8,0,0" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.Text.Muted}" />
+            <ComboBox x:Name="FolderBox" Margin="0,16,0,0" MaxDropDownHeight="320" materialDesign:HintAssist.Hint="Stattdessen verwenden" Style="{StaticResource MaterialDesignFloatingHintComboBox}"
+                      AutomationProperties.Name="Stattdessen verwenden" SelectionChanged="OnFolderChanged" />
+        </StackPanel>
+    </DockPanel>
+</aw:ChromeWindow>

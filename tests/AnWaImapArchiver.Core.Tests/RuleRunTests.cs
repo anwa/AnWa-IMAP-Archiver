@@ -73,6 +73,10 @@ public sealed class RuleRunTests : IDisposable
 
         Assert.Equal(["Liste", "Text", "Kontakte", null], plan.Mails.OrderBy(m => m.Uid).Select(m => m.Decision.Rule?.Name));
 
+        PlannedMail text = plan.Mails.Single(m => m.Decision.Rule?.Name == "Text");
+        Assert.Equal([true, null], text.Decision.Visits.Select(v => v.Result));
+        Assert.Null(text.Facts.Text);
+
         // The first and the third mail are decided without their text.
         Assert.Equal(2, _test.Server.Commands.Count(c => c.Contains("BODY.PEEK[]", StringComparison.Ordinal)));
     }

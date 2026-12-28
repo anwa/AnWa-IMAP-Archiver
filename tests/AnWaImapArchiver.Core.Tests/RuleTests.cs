@@ -193,6 +193,35 @@ public sealed class RuleTests
     }
 
     [Fact]
+    public void A_new_block_goes_between_the_others()
+    {
+        RuleAction move = Do(RuleActionKind.Move, "A"), flag = Do(RuleActionKind.Flag), read = Do(RuleActionKind.MarkRead), trash = Do(RuleActionKind.Trash);
+        RuleBranch branch = When(Check(RuleProperty.Attachment, RuleTest.Yes));
+        Rule rule = Rule("Einfügen", move);
+
+        Insert(null, flag);
+        Assert.Equal([flag, move], rule.Steps);
+        Insert(move, read);
+        Assert.Equal([flag, read, move], rule.Steps);
+        Insert(flag, branch);
+        Assert.Equal([flag, branch], rule.Steps);
+        Assert.Equal([read, move], branch.Then);
+
+        // A place for the mail ends the way: it takes a free output, but cuts nothing off.
+        Insert(branch, trash);
+        Assert.Equal([trash], branch.Else);
+        Insert(flag, Do(RuleActionKind.Keep));
+        Assert.Equal([flag, branch], rule.Steps);
+        Assert.Single(rule.Loose);
+
+        void Insert(RuleStep? after, RuleStep step)
+        {
+            RuleGraph.Add(rule, step);
+            RuleGraph.Insert(rule, after, step);
+        }
+    }
+
+    [Fact]
     public void A_deleted_block_leaves_the_rest_connected()
     {
         RuleAction flag = Do(RuleActionKind.Flag), move = Do(RuleActionKind.Move, "A"), keep = Do(RuleActionKind.Keep);
@@ -250,6 +279,10 @@ public sealed class RuleTests
         Assert.Equal(1, RuleReferences.Replace([rule, Rule("Andere")], "Finanzen", "Geld"));
         Assert.Equal(["Geld", "Finanzen alt"], rule.Scope.ChosenFolders);
         Assert.True(RuleReferences.Uses(rule, "Geld/Bank/Alt"));
+
+        // A removed folder takes its subfolders with it.
+        Assert.Equal(1, RuleReferences.Replace([rule], "Geld", "Rest", withSubfolders: false));
+        Assert.Equal("Rest", ((RuleAction)((RuleBranch)rule.Steps[0]).Then[0]).Folder);
     }
 }
 

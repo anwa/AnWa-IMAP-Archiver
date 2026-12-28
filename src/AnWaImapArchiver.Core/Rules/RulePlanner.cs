@@ -14,6 +14,7 @@ namespace AnWaImapArchiver.Core.Rules;
 public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> logger)
 {
     private const int BatchSize = 250;
+    private const int ProgressStep = 25;
 
     /// <summary>The enabled rules of a place. A rule with a problem would change what the later rules get, so it stops the dry run.</summary>
     public static IReadOnlyList<Rule> GetActive(IEnumerable<Rule> rules, RulePlace place)
@@ -116,7 +117,7 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
                     (PlannedState state, IReadOnlyList<PlannedAction> actions, string? hint) =
                         // Targets in the archive are found without a server, so this never waits.
                         targets.ResolveAsync(account.Identity, RulePlace.Archive, folder, null, decision, cancellationToken).GetAwaiter().GetResult();
-                    mails.Add(new PlannedMail(account.Identity, folder, 0, 0, message.Id, facts, decision, state, actions, hint));
+                    mails.Add(new PlannedMail(account.Identity, folder, 0, 0, message.Id, facts with { Text = null }, decision, state, actions, hint));
                     if ((done + 1) % BatchSize == 0 || done == messages.Count - 1)
                     {
                         progress?.Report(new ArchiveProgress($"{account.Name}, {folder.FullName}", i + 1, folders.Length, done + 1, messages.Count));
@@ -190,8 +191,11 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
                     }
 
                     (PlannedState state, IReadOnlyList<PlannedAction> actions, string? hint) = await targets.ResolveAsync(account.Identity, RulePlace.Server, folder, message, decision, cancellationToken).ConfigureAwait(false);
-                    mails.Add(new PlannedMail(account.Identity, folder, validity, message.Uid, 0, facts, decision, state, actions, hint, message.MessageId) { Message = message });
-                    progress?.Report(new ArchiveProgress($"{account.Name}, {folder.FullName}", i + 1, folders.Length, ++done, uids.Count));
+                    mails.Add(new PlannedMail(account.Identity, folder, validity, message.Uid, 0, facts with { Text = null }, decision, state, actions, hint, message.MessageId) { Message = message });
+                    if (++done % ProgressStep == 0 || done == uids.Count)
+                    {
+                        progress?.Report(new ArchiveProgress($"{account.Name}, {folder.FullName}", i + 1, folders.Length, done, uids.Count));
+                    }
                 }
             }
         }

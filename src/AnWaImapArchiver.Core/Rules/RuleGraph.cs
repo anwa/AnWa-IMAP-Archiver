@@ -105,6 +105,45 @@ public static class RuleGraph
         output.AddRange(chain.Steps);
     }
 
+    /// <summary>
+    /// Connects a new, loose block after another one, before what follows there. Next to an action that gives the mail its
+    /// place it goes before that action. It stays loose when nothing may be cut off for it.
+    /// </summary>
+    public static void Insert(Rule rule, RuleStep? after, RuleStep step)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        IReadOnlyList<RuleLink> links = GetLinks(rule);
+        IReadOnlyList<RulePort> ports = PortsOf(after);
+        if (ports.Count == 0)
+        {
+            if (links.FirstOrDefault(l => l.To == after) is not { } before)
+            {
+                return;
+            }
+
+            (after, ports) = (before.From, [before.Port]);
+        }
+
+        RulePort port = ports.Cast<RulePort?>().FirstOrDefault(p => !links.Any(l => l.From == after && l.Port == p)) ?? ports[0];
+        RuleStep? next = links.FirstOrDefault(l => l.From == after && l.Port == port)?.To;
+        if (next is null)
+        {
+            Connect(rule, after, port, step);
+        }
+        else if (PortsOf(step) is { Count: > 0 } outputs)
+        {
+            Connect(rule, after, port, step);
+            Connect(rule, step, outputs[0], next);
+
+            // What follows moves on, so that the new block does not lie on it.
+            (List<RuleStep> list, int index) = Find(rule, next);
+            foreach (RuleStep moved in StepsOf(list.Skip(index)))
+            {
+                (moved.X, moved.Y) = (null, null);
+            }
+        }
+    }
+
     /// <summary>Removes the connection to a block; it stays connected with what follows it.</summary>
     public static void Detach(Rule rule, RuleStep step)
     {

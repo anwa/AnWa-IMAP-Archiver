@@ -8,6 +8,7 @@ using AnWaImapArchiver.Core;
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Logging;
 using AnWaImapArchiver.Core.Mail;
+using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
 using AnWaImapArchiver.Services;
 using AnWaImapArchiver.ViewModels;
@@ -31,13 +32,14 @@ public partial class MainWindow : ChromeWindow
     private readonly IMailConnector _connector;
     private readonly ServerCleanup _cleanup;
     private readonly StructureStore _structure;
+    private readonly RuleStore _rules;
     private readonly IConfiguration _configuration;
     private readonly ILogger<MainWindow> _logger;
     private HelpWindow? _help;
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
-        ServerCleanup cleanup, StructureStore structure, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
+        ServerCleanup cleanup, StructureStore structure, RuleStore rules, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
     {
         _model = model;
         _settings = settings;
@@ -46,6 +48,7 @@ public partial class MainWindow : ChromeWindow
         _connector = connector;
         _cleanup = cleanup;
         _structure = structure;
+        _rules = rules;
         _configuration = configuration;
         _logger = logger;
         InitializeComponent();
@@ -419,29 +422,45 @@ public partial class MainWindow : ChromeWindow
 
     private async void OnStructureClick(object sender, RoutedEventArgs e)
     {
-        const string title = "Ordnerstruktur";
-        IReadOnlyList<PlannedFolder> folders;
-        string? problem;
+        if (LoadPlans("Ordnerstruktur") is { } plans)
+        {
+            var window = new StructureWindow(_model, _structure, _rules, plans.Folders, plans.Rules, _logger) { Owner = this };
+            window.ShowDialog();
+            await _model.RefreshAfterChangesAsync([.. window.ChangedAccounts]);
+        }
+    }
+
+    private async void OnRulesClick(object sender, RoutedEventArgs e)
+    {
+        if (LoadPlans("Regeln") is { } plans)
+        {
+            var window = new RulesWindow(_model, _rules, plans.Rules, plans.Folders, _logger) { Owner = this };
+            window.ShowDialog();
+            await _model.RefreshAfterChangesAsync([.. window.ChangedAccounts]);
+        }
+    }
+
+    /// <summary>The planned folders and the rules, or null when they could not be read.</summary>
+    private (IReadOnlyList<PlannedFolder> Folders, List<Rule> Rules)? LoadPlans(string title)
+    {
         try
         {
-            folders = _structure.Load(out problem);
+            IReadOnlyList<PlannedFolder> folders = _structure.Load(out string? structureProblem);
+            List<Rule> rules = _rules.Load(out string? ruleProblem);
+            foreach (string problem in new[] { structureProblem, ruleProblem }.OfType<string>())
+            {
+                MessageDialog.Show(this, problem, title, StatusKind.Warning);
+            }
+
+            return (folders, rules);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Without the saved structure, the next save would overwrite it.
-            _logger.LogError(ex, "The folder structure could not be read.");
-            MessageDialog.Show(this, $"Die Ordnerstruktur konnte nicht gelesen werden: {ex.Message}", title, StatusKind.Error);
-            return;
+            // Without the saved data, the next save would overwrite them.
+            _logger.LogError(ex, "The folder structure or the rules could not be read.");
+            MessageDialog.Show(this, $"Ordnerstruktur und Regeln konnten nicht gelesen werden: {ex.Message}", title, StatusKind.Error);
+            return null;
         }
-
-        if (problem is not null)
-        {
-            MessageDialog.Show(this, problem, title, StatusKind.Warning);
-        }
-
-        var window = new StructureWindow(_model, _structure, folders, _logger) { Owner = this };
-        window.ShowDialog();
-        await _model.RefreshAfterStructureAsync(window.ChangedAccounts);
     }
 
     private async void OnThunderbirdClick(object sender, RoutedEventArgs e)

@@ -9,6 +9,7 @@ using AnWaImapArchiver.Core;
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Logging;
 using AnWaImapArchiver.Core.Mail;
+using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
 using AnWaImapArchiver.Core.Thunderbird;
 using AnWaImapArchiver.Services;
@@ -69,6 +70,10 @@ public partial class App : Application
         builder.Services.AddSingleton<ArchiveMaintenance>();
         builder.Services.AddSingleton<ArchiveMove>();
         builder.Services.AddSingleton<ServerCleanup>();
+        builder.Services.AddSingleton<ServerFlags>();
+        builder.Services.AddSingleton<RuleStore>();
+        builder.Services.AddSingleton<RulePlanner>();
+        builder.Services.AddSingleton<RuleRunner>();
         // Another data folder of Thunderbird can be configured, for example for a portable version or for tests.
         builder.Services.AddSingleton(new ThunderbirdCache(builder.Configuration["ThunderbirdDirectory"] is { Length: > 0 } directory ? directory : ThunderbirdCache.DefaultRoot));
         builder.Services.AddSingleton<ThemeService>();
