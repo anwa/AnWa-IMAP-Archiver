@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.11.0 (unreleased)
+## v0.11.0 (2026-12-28)
 
 - New: conditions, "UND", "ODER" and "NICHT" are blocks of their own in the graph. Solid lines show the way of the mail, dashed ones the results of the conditions. A result can go to several blocks.
 - New: the way of a mail from the dry run also shows the result of every condition.
