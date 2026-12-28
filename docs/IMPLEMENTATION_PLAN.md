@@ -74,7 +74,14 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 - [x] Export and import in an own format
 - [ ] Tested by the user with real accounts
 
-## M11 – Rules and Thunderbird (v0.11.0)
+## M11 – Clearer rules (`feature/rule-graph`, v0.11.0)
+
+- [x] Conditions separated by the word that joins them, every group with its own frame, in the form and in the graph
+- [x] The "Wenn" block lists its conditions
+- [x] Blocks can be resized; size and place are saved
+- [ ] Tested by the user
+
+## M12 – Rules and Thunderbird (v0.12.0)
 
 - [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
 

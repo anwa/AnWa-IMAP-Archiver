@@ -76,6 +76,7 @@ public static class HelpContent
             Point("Die Reihenfolge zählt: Die oberste Regel, die eine Mail verschiebt, archiviert, in den Papierkorb legt oder im Ordner lässt, gewinnt. Markieren und Kopieren beenden die Suche nicht."),
             Point("Suchtexte mit Komma trennen; einer davon genügt. Groß- und Kleinschreibung spielt keine Rolle. Ein Text mit Komma gehört in Anführungszeichen."),
             Point("In der Grafik verbindest du Bausteine, indem du vom Punkt am rechten Rand auf den nächsten Baustein ziehst. Entf löscht den ausgewählten Baustein, die Pfeiltasten verschieben ihn."),
+            Point("Die Größe eines Bausteins änderst du an seiner Ecke unten rechts oder mit Umschalt und den Pfeiltasten. Ein Doppelklick auf die Ecke passt ihn dem Text an."),
             Point("Fehlt ein Zielordner oder ist etwas nicht bekannt, bleibt die Mail unberührt. Fehlende Ordner legst du in der Ordnerstruktur an."),
             Point("Ein Kontakt ist jemand, dem du schon geschrieben hast. Das Programm liest dafür die gesendeten Mails; die Liste bleibt auf deinem PC."),
             Point("„Archivieren“ löscht eine Mail erst vom Server, wenn ihre vollständige Kopie geprüft ist. Endgültig löschen kann eine Regel nicht."),

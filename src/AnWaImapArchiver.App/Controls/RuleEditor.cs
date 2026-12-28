@@ -120,13 +120,11 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
     {
         var rows = new StackPanel();
         var head = new WrapPanel();
-        head.Children.Add(Choose("Verknüpfung", 190, [.. Enum.GetValues<RuleGroupMode>().Select(m => new Choice<RuleGroupMode>(m, RuleText.Name(m)))], group.Mode, value =>
+        head.Children.Add(Choose("Verknüpfung", 210, [.. Enum.GetValues<RuleGroupMode>().Select(m => new Choice<RuleGroupMode>(m, RuleText.Name(m)))], group.Mode, value =>
         {
             group.Mode = value;
             changed(true);
         }));
-        head.Children.Add(Command("+ Bedingung", () => Add(new RuleCheck())));
-        head.Children.Add(Command("+ Gruppe", () => Add(new RuleGroup { Mode = RuleGroupMode.Any, Items = [new RuleCheck()] })));
         if (parent is not null)
         {
             head.Children.Add(Delete("Gruppe entfernen", () => parent.Items.Remove(group)));
@@ -135,16 +133,22 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
         rows.Children.Add(head);
         foreach (RuleCondition item in group.Items)
         {
+            if (item != group.Items[0])
+            {
+                rows.Children.Add(Separator(group.Mode));
+            }
+
             rows.Children.Add(item is RuleGroup inner ? ForGroup(inner, group) : ForCheck((RuleCheck)item, group));
         }
 
-        var border = new Border { Child = rows, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(12, 4, 0, 0), Margin = new Thickness(0, 0, 0, 8) };
-        border.SetResourceReference(Border.BorderBrushProperty, group.Mode switch
-        {
-            RuleGroupMode.All => "AnWaSoft.Brush.Primary",
-            RuleGroupMode.Any => "AnWaSoft.Brush.Accent",
-            _ => "AnWaSoft.Brush.Status.Error",
-        });
+        var commands = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        commands.Children.Add(Command("+ Bedingung", () => Add(new RuleCheck())));
+        commands.Children.Add(Command("+ Gruppe", () => Add(new RuleGroup { Mode = RuleGroupMode.Any, Items = [new RuleCheck()] })));
+        rows.Children.Add(commands);
+
+        // Every group has its own frame, so that groups next to each other do not look like one inside the other.
+        var border = new Border { Child = rows, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 8, 2), Margin = new Thickness(0, 0, 0, 4) };
+        border.SetResourceReference(Border.BorderBrushProperty, BrushOf(group.Mode));
         return border;
 
         void Add(RuleCondition item)
@@ -152,6 +156,25 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
             group.Items.Add(item);
             changed(true);
         }
+    }
+
+    /// <summary>The colour that stands for the way the conditions of a group are joined.</summary>
+    public static string BrushOf(RuleGroupMode mode) => mode switch
+    {
+        RuleGroupMode.All => "AnWaSoft.Brush.Primary",
+        RuleGroupMode.Any => "AnWaSoft.Brush.Accent",
+        _ => "AnWaSoft.Brush.Status.Error",
+    };
+
+    /// <summary>A line with the word that joins two conditions of a group.</summary>
+    public static DockPanel Separator(RuleGroupMode mode, double gap = 6)
+    {
+        var word = new TextBlock { Text = RuleText.WordOf(mode), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        word.SetResourceReference(TextBlock.FontSizeProperty, "AnWaSoft.FontSize.Caption");
+        var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center };
+        line.SetResourceReference(Border.BackgroundProperty, "AnWaSoft.Brush.TextMuted");
+        line.Opacity = 0.5;
+        return new DockPanel { Margin = new Thickness(0, gap, 0, gap), Children = { word, line } };
     }
 
     private WrapPanel ForCheck(RuleCheck check, RuleGroup parent)

@@ -267,6 +267,26 @@ public sealed class RuleTests
     }
 
     [Fact]
+    public void A_block_that_grows_moves_the_following_ones_away()
+    {
+        RuleBranch inner = When(Check(RuleProperty.Attachment, RuleTest.Yes), Do(RuleActionKind.Trash));
+        inner.Else.Add(Do(RuleActionKind.Keep));
+        RuleBranch outer = When(Check(RuleProperty.Flagged, RuleTest.Yes), inner);
+        outer.Else.Add(Do(RuleActionKind.Flag));
+        Rule rule = Rule("Größe", outer);
+        RuleGraph.Add(rule, Do(RuleActionKind.Keep));
+        RuleGraph.Arrange(rule, all: false);
+        (double? X, double? Y) place = (outer.X, outer.Y);
+
+        BlockSize SizeOf(RuleStep? step) => step == outer ? new(500, 400) : step == inner ? new(220, 300) : RuleGraph.DefaultSize;
+        RuleGraph.Arrange(rule, all: false, SizeOf);
+
+        Assert.Equal(place, (outer.X, outer.Y));
+        (double X, double Y, BlockSize Size)[] blocks = [(rule.X!.Value, rule.Y!.Value, SizeOf(null)), .. RuleGraph.AllSteps(rule).Select(s => (s.X!.Value, s.Y!.Value, SizeOf(s)))];
+        Assert.DoesNotContain(blocks, a => blocks.Any(b => a != b && a.X < b.X + b.Size.Width && b.X < a.X + a.Size.Width && a.Y < b.Y + b.Size.Height && b.Y < a.Y + a.Size.Height));
+    }
+
+    [Fact]
     public void Rules_follow_a_renamed_folder()
     {
         Rule rule = Rule("Bezug", When(Check(RuleProperty.Attachment, RuleTest.Yes), Do(RuleActionKind.Move, "finanzen/Bank/Alt")));
@@ -300,7 +320,8 @@ public sealed class RuleStoreTests : IDisposable
     public void Rules_are_saved_and_loaded_unchanged()
     {
         Assert.Empty(Store.Load(out _));
-        Rule rule = RuleTests.Rule("Ä", RuleTests.When(RuleTests.Check(RuleProperty.Subject, RuleTest.Contains, "ü"), new RuleAction { Kind = RuleActionKind.Move, Folder = "A/B", Account = "max@imap.example", X = 5, Y = 6 }));
+        Rule rule = RuleTests.Rule("Ä", RuleTests.When(RuleTests.Check(RuleProperty.Subject, RuleTest.Contains, "ü"), new RuleAction { Kind = RuleActionKind.Move, Folder = "A/B", Account = "max@imap.example", X = 5, Y = 6, Width = 300, Height = 120 }));
+        rule.Width = 250;
         RuleGraph.Add(rule, RuleTests.Do(RuleActionKind.Keep));
         Store.Save([rule]);
 

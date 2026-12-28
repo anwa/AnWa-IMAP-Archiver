@@ -11,15 +11,21 @@ public enum RulePort
 /// <summary>A connection in the graph; <c>From</c> is null for the source block.</summary>
 public sealed record RuleLink(RuleStep? From, RulePort Port, RuleStep To);
 
+/// <summary>Size of a block in the graph.</summary>
+public readonly record struct BlockSize(double Width, double Height);
+
 /// <summary>
 /// The steps of a rule as connected blocks. Every block has one input and every output one connection, so that a graph
 /// and the nested steps of the form are always the same rule.
 /// </summary>
 public static class RuleGraph
 {
-    public const double ColumnWidth = 250;
-    public const double RowHeight = 130;
     public const double Start = 24;
+    private const double ColumnGap = 50;
+    private const double RowGap = 24;
+
+    /// <summary>Size of a block with little text.</summary>
+    public static BlockSize DefaultSize { get; } = new(220, 88);
 
     /// <summary>All steps of a list, with those of its branches.</summary>
     public static IEnumerable<RuleStep> StepsOf(IEnumerable<RuleStep> steps)
@@ -171,10 +177,14 @@ public static class RuleGraph
         rule.Loose.RemoveAll(c => c.Steps.Count == 0);
     }
 
-    /// <summary>Gives a place to every block that has none, or to all of them.</summary>
-    public static void Arrange(Rule rule, bool all)
+    /// <summary>
+    /// Gives a place to every block that has none, or to all of them, and moves a block away that another one covers, for
+    /// example after a text has grown. <paramref name="sizeOf"/> gives the size of a block; null is the source.
+    /// </summary>
+    public static void Arrange(Rule rule, bool all, Func<RuleStep?, BlockSize>? sizeOf = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        sizeOf ??= _ => DefaultSize;
         if (all)
         {
             rule.X = rule.Y = null;
@@ -186,40 +196,54 @@ public static class RuleGraph
 
         rule.X ??= Start;
         rule.Y ??= Start;
-        Place(rule, rule.Steps, rule.X.Value, rule.Y.Value);
+        Place(rule, rule.Steps, rule.X.Value + sizeOf(null).Width + ColumnGap, rule.Y.Value, sizeOf);
         foreach (RuleChain chain in rule.Loose)
         {
-            double below = AllSteps(rule).Where(s => s.Y is not null).Select(s => s.Y!.Value).Append(rule.Y.Value).Max() + RowHeight;
-            Place(rule, chain.Steps, Start - ColumnWidth, below);
+            double below = AllSteps(rule).Where(s => s.Y is not null).Select(s => s.Y!.Value + sizeOf(s).Height).Append(rule.Y.Value + sizeOf(null).Height).Max() + RowGap;
+            Place(rule, chain.Steps, Start, below, sizeOf);
+        }
+
+        // The later block gives way, so that a block never moves because of what follows it.
+        var before = new List<(double X, double Y, BlockSize Size)> { (rule.X.Value, rule.Y.Value, sizeOf(null)) };
+        foreach (RuleStep step in AllSteps(rule))
+        {
+            BlockSize size = sizeOf(step);
+            while (before.Cast<(double X, double Y, BlockSize Size)?>().FirstOrDefault(o => Covers(o!.Value, step.X!.Value, step.Y!.Value, size)) is { } other)
+            {
+                double right = other.X + other.Size.Width + ColumnGap, below = other.Y + other.Size.Height + RowGap;
+                (step.X, step.Y) = right - step.X!.Value < below - step.Y!.Value ? (right, step.Y!.Value) : (step.X!.Value, below);
+            }
+
+            before.Add((step.X!.Value, step.Y!.Value, size));
         }
     }
 
-    private static void Place(Rule rule, List<RuleStep> steps, double x, double y)
+    private static void Place(Rule rule, List<RuleStep> steps, double x, double y, Func<RuleStep?, BlockSize> sizeOf)
     {
         foreach (RuleStep step in steps)
         {
+            BlockSize size = sizeOf(step);
             if (step.X is null || step.Y is null)
             {
-                x += ColumnWidth;
-                while (IsTaken(rule, x, y))
+                while (AllSteps(rule).FirstOrDefault(s => s is { X: { } left, Y: { } top } && Covers((left, top, sizeOf(s)), x, y, size)) is { } other)
                 {
-                    y += RowHeight;
+                    y = other.Y!.Value + sizeOf(other).Height + RowGap;
                 }
 
                 (step.X, step.Y) = (x, y);
             }
 
-            (x, y) = (step.X.Value, step.Y.Value);
+            (x, y) = (step.X.Value + size.Width + ColumnGap, step.Y.Value);
             if (step is RuleBranch branch)
             {
-                Place(rule, branch.Then, x, y);
-                Place(rule, branch.Else, x, y + RowHeight);
+                Place(rule, branch.Then, x, y, sizeOf);
+                Place(rule, branch.Else, x, y + DefaultSize.Height + RowGap, sizeOf);
             }
         }
     }
 
-    private static bool IsTaken(Rule rule, double x, double y) =>
-        AllSteps(rule).Any(s => s.X is { } left && s.Y is { } top && Math.Abs(left - x) < ColumnWidth - 40 && Math.Abs(top - y) < RowHeight - 10);
+    private static bool Covers((double X, double Y, BlockSize Size) other, double x, double y, BlockSize size) =>
+        x < other.X + other.Size.Width && other.X < x + size.Width && y < other.Y + other.Size.Height && other.Y < y + size.Height;
 
     private static void Follow(RuleStep? from, RulePort port, List<RuleStep> steps, List<RuleLink> links, bool isLoose = false)
     {

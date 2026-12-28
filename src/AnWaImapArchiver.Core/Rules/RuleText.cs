@@ -38,10 +38,13 @@ public static class RuleText
 
     public static string Name(RuleGroupMode mode) => mode switch
     {
-        RuleGroupMode.All => "Alle Bedingungen",
-        RuleGroupMode.Any => "Mindestens eine",
-        _ => "Keine davon",
+        RuleGroupMode.All => "Alle davon (UND)",
+        RuleGroupMode.Any => "Mindestens eine davon (ODER)",
+        _ => "Keine davon (NICHT)",
     };
+
+    /// <summary>The word between two conditions of a group. "None" means: not (this or that).</summary>
+    public static string WordOf(RuleGroupMode mode) => mode == RuleGroupMode.All ? "UND" : "ODER";
 
     public static string Name(RuleActionKind kind) => kind switch
     {

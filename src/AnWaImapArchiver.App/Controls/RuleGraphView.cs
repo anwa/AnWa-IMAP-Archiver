@@ -18,8 +18,9 @@ namespace AnWaImapArchiver.Controls;
 /// <summary>A block of the graph. Screen readers see it as a button that selects it.</summary>
 internal sealed class RuleBlock : ContentControl
 {
-    public const double BlockWidth = 200;
-    public const double BlockHeight = 88;
+    public const double MinBlockWidth = 150;
+    public const double MinBlockHeight = 88;
+    public const double MaxBlockSize = 900;
 
     /// <summary>Null for the source block.</summary>
     public required RuleStep? Step { get; init; }
@@ -49,6 +50,9 @@ public sealed class RuleGraphView : UserControl
     private const double MinZoom = 0.4;
     private const double MaxZoom = 1.6;
     private const double PortSize = 16;
+
+    /// <summary>Lines meet a block at the same height, however tall it is.</summary>
+    private const double PortHeight = 44;
 
     private readonly Canvas _canvas = new() { Background = Brushes.Transparent, AllowDrop = true, Focusable = false };
     private readonly ScaleTransform _zoom = new(1, 1);
@@ -112,7 +116,7 @@ public sealed class RuleGraphView : UserControl
         tools.Children.Add(Tool(PackIconKind.FitToPageOutline, "Alles zeigen", () => Fit(MinZoom)));
         tools.Children.Add(Tool(PackIconKind.AutoFix, "Bausteine ordnen", () =>
         {
-            RuleGraph.Arrange(_rule!, all: true);
+            RuleGraph.Arrange(_rule!, all: true, SizeOf);
             Draw();
             _moved?.Invoke();
         }));
@@ -219,7 +223,7 @@ public sealed class RuleGraphView : UserControl
         RuleGraph.Add(rule, step);
         if (place is { } point)
         {
-            (step.X, step.Y) = (Math.Max(0, point.X - (RuleBlock.BlockWidth / 2)), Math.Max(0, point.Y - (RuleBlock.BlockHeight / 2)));
+            (step.X, step.Y) = (Math.Max(0, point.X - (RuleGraph.DefaultSize.Width / 2)), Math.Max(0, point.Y - (RuleGraph.DefaultSize.Height / 2)));
         }
         else if (_hasSelection || rule.Steps.Count == 0)
         {
@@ -294,8 +298,17 @@ public sealed class RuleGraphView : UserControl
         }
         else if ((x, y) != (0, 0))
         {
-            MoveTo(block, Canvas.GetLeft(block) + x, Canvas.GetTop(block) + y);
-            _moved?.Invoke();
+            if (Keyboard.Modifiers == ModifierKeys.Shift)
+            {
+                Resize(block, block.Width + x, block.Height + y);
+                EndResize(block.Step);
+            }
+            else
+            {
+                MoveTo(block, Canvas.GetLeft(block) + x, Canvas.GetTop(block) + y);
+                _moved?.Invoke();
+            }
+
             e.Handled = true;
         }
     }
@@ -314,17 +327,25 @@ public sealed class RuleGraphView : UserControl
             return;
         }
 
-        RuleGraph.Arrange(rule, all: false);
-        AddBlock(null, rule.X!.Value, rule.Y!.Value);
+        // The size of a block follows from its text, and the places depend on the sizes.
+        AddBlock(null);
         foreach (RuleStep step in RuleGraph.AllSteps(rule))
         {
-            AddBlock(step, step.X!.Value, step.Y!.Value);
+            AddBlock(step);
+        }
+
+        RuleGraph.Arrange(rule, all: false, SizeOf);
+        foreach (RuleBlock block in _ports.Keys)
+        {
+            Place(block, block.Step is null ? rule.X!.Value : block.Step.X!.Value, block.Step is null ? rule.Y!.Value : block.Step.Y!.Value);
         }
 
         DrawLines();
     }
 
-    private void AddBlock(RuleStep? step, double x, double y)
+    private BlockSize SizeOf(RuleStep? step) => _ports.Keys.FirstOrDefault(b => b.Step == step) is { } block ? new BlockSize(block.Width, block.Height) : RuleGraph.DefaultSize;
+
+    private void AddBlock(RuleStep? step)
     {
         (string title, string text, string brush) = step switch
         {
@@ -335,17 +356,18 @@ public sealed class RuleGraphView : UserControl
         };
         var label = new TextBlock { Text = title };
         label.SetResourceReference(StyleProperty, "AnWaSoft.Text.SectionLabel");
-        var line = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        FrameworkElement body = step is RuleBranch { Condition: var condition } ? ConditionList(condition, true) : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
         var stripe = new Border { Height = 4, CornerRadius = new CornerRadius(6, 6, 0, 0) };
         stripe.SetResourceReference(Border.BackgroundProperty, brush);
         DockPanel.SetDock(stripe, Dock.Top);
         DockPanel.SetDock(label, Dock.Top);
         label.Margin = new Thickness(12, 5, 12, 1);
-        line.Margin = new Thickness(12, 0, 12, 6);
-        var border = new Border { CornerRadius = new CornerRadius(8), Child = new DockPanel { Children = { stripe, label, line } } };
+        body.Margin = new Thickness(12, 0, 12, 8);
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = body };
+        var border = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(1), CornerRadius = new CornerRadius(8), Child = new DockPanel { Children = { stripe, label, scroll } } };
         border.SetResourceReference(Border.BackgroundProperty, "MaterialDesign.Brush.Card.Background");
         RuleBlock block = null!;
-        block = new RuleBlock { Step = step, Select = () => Select(step, true), Content = border, Width = RuleBlock.BlockWidth, Height = RuleBlock.BlockHeight, Cursor = Cursors.SizeAll, ToolTip = text, Focusable = true, FocusVisualStyle = null };
+        block = new RuleBlock { Step = step, Select = () => Select(step, true), Content = new Grid { Children = { border } }, Width = Limit(step is null ? _rule!.Width : step.Width, RuleGraph.DefaultSize.Width, RuleBlock.MinBlockWidth), MinHeight = RuleBlock.MinBlockHeight, Cursor = Cursors.SizeAll, ToolTip = text, Focusable = true, FocusVisualStyle = null };
         block.SetResourceReference(ForegroundProperty, "MaterialDesign.Brush.Foreground");
         block.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         block.VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -354,6 +376,9 @@ public sealed class RuleGraphView : UserControl
         block.LostKeyboardFocus += (_, _) => Frame(block);
         Panel.SetZIndex(block, 1);
         _canvas.Children.Add(block);
+        ((Grid)block.Content).Children.Add(CreateGrip(block));
+        block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        block.Height = Limit(step is null ? _rule!.Height : step.Height, Math.Ceiling(block.DesiredSize.Height), RuleBlock.MinBlockHeight);
 
         var ports = new List<FrameworkElement>();
         foreach (RulePort port in RuleGraph.PortsOf(step))
@@ -362,10 +387,138 @@ public sealed class RuleGraphView : UserControl
         }
 
         _ports.Add(block, ports);
-        Place(block, x, y);
         Frame(block);
         LetMove(block);
     }
+
+    private static double Limit(double? chosen, double automatic, double smallest) => chosen is { } size ? Math.Clamp(size, smallest, RuleBlock.MaxBlockSize) : automatic;
+
+    /// <summary>The conditions one below the other, with the word that joins them; a group inside has its own frame.</summary>
+    private static StackPanel ConditionList(RuleGroup group, bool isOutermost)
+    {
+        var list = new StackPanel();
+        if (!isOutermost || group.Mode == RuleGroupMode.None)
+        {
+            var head = new TextBlock { Text = RuleText.Name(group.Mode), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+            head.SetResourceReference(StyleProperty, "AnWaSoft.Text.Muted");
+            list.Children.Add(head);
+        }
+
+        if (group.Items.Count == 0)
+        {
+            list.Children.Add(new TextBlock { Text = RuleText.Describe(group), TextWrapping = TextWrapping.Wrap });
+        }
+
+        foreach (RuleCondition item in group.Items)
+        {
+            if (item != group.Items[0])
+            {
+                list.Children.Add(RuleEditor.Separator(group.Mode, 3));
+            }
+
+            if (item is RuleGroup inner)
+            {
+                var frame = new Border { Child = ConditionList(inner, false), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 4, 7, 5) };
+                frame.SetResourceReference(Border.BorderBrushProperty, RuleEditor.BrushOf(inner.Mode));
+                list.Children.Add(frame);
+            }
+            else
+            {
+                list.Children.Add(new TextBlock { Text = RuleText.Describe(item), TextWrapping = TextWrapping.Wrap });
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>The corner that changes the size of a block; a double click goes back to the size of the text.</summary>
+    private Border CreateGrip(RuleBlock block)
+    {
+        var lines = new Path { Data = Geometry.Parse("M 11,3 L 3,11 M 11,7 L 7,11"), StrokeThickness = 1.5, IsHitTestVisible = false };
+        lines.SetResourceReference(Shape.StrokeProperty, "AnWaSoft.Brush.TextMuted");
+        var grip = new Border { Width = 16, Height = 16, Background = Brushes.Transparent, Child = lines, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.SizeNWSE, ToolTip = "Ziehen ändert die Größe, ein Doppelklick passt sie dem Text an" };
+        Vector? rest = null;
+        bool isChanged = false;
+        grip.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            block.Focus();
+            Select(block.Step, true);
+            if (e.ClickCount == 2)
+            {
+                ResetSize(block.Step);
+                return;
+            }
+
+            // The pointer keeps its distance to the corner.
+            Point point = e.GetPosition(block);
+            rest = new Vector(block.Width - point.X, block.Height - point.Y);
+            isChanged = false;
+            grip.CaptureMouse();
+        };
+        grip.MouseMove += (_, e) =>
+        {
+            Point point = e.GetPosition(block);
+            if (rest is { } distance && (isChanged || Math.Abs(point.X + distance.X - block.Width) + Math.Abs(point.Y + distance.Y - block.Height) > 3))
+            {
+                isChanged = true;
+                Resize(block, point.X + distance.X, point.Y + distance.Y);
+                e.Handled = true;
+            }
+        };
+        grip.MouseLeftButtonUp += (_, e) =>
+        {
+            grip.ReleaseMouseCapture();
+            e.Handled = true;
+        };
+        grip.LostMouseCapture += (_, e) =>
+        {
+            rest = null;
+            e.Handled = true;
+            if (isChanged)
+            {
+                isChanged = false;
+                EndResize(block.Step);
+            }
+        };
+        return grip;
+    }
+
+    private void Resize(RuleBlock block, double width, double height)
+    {
+        block.Width = Math.Clamp(Math.Round(width), RuleBlock.MinBlockWidth, RuleBlock.MaxBlockSize);
+        block.Height = Math.Clamp(Math.Round(height), RuleBlock.MinBlockHeight, RuleBlock.MaxBlockSize);
+        SetSize(block.Step, block.Width, block.Height);
+        Place(block, Canvas.GetLeft(block), Canvas.GetTop(block));
+        DrawLines();
+    }
+
+    private void SetSize(RuleStep? step, double? width, double? height)
+    {
+        if (step is null)
+        {
+            (_rule!.Width, _rule.Height) = (width, height);
+        }
+        else
+        {
+            (step.Width, step.Height) = (width, height);
+        }
+    }
+
+    private void ResetSize(RuleStep? step)
+    {
+        SetSize(step, null, null);
+        EndResize(step);
+    }
+
+    /// <summary>Draws again, so that no block covers another one, and keeps the keyboard at the block.</summary>
+    private void EndResize(RuleStep? step) => Dispatcher.BeginInvoke(() =>
+    {
+        Draw();
+        ShowDetails();
+        _ports.Keys.FirstOrDefault(b => b.Step == step)?.Focus();
+        _moved?.Invoke();
+    });
 
     private Grid AddPort(RuleBlock block, RuleStep? step, RulePort port)
     {
@@ -404,7 +557,7 @@ public sealed class RuleGraphView : UserControl
 
             Point point = e.GetPosition(_canvas);
             element.ReleaseMouseCapture();
-            RuleBlock? target = _ports.Keys.LastOrDefault(b => new Rect(Canvas.GetLeft(b) - 12, Canvas.GetTop(b) - 12, RuleBlock.BlockWidth + 24, RuleBlock.BlockHeight + 24).Contains(point));
+            RuleBlock? target = _ports.Keys.LastOrDefault(b => new Rect(Canvas.GetLeft(b) - 12, Canvas.GetTop(b) - 12, b.Width + 24, b.Height + 24).Contains(point));
             if (target is null || target.Step is not null)
             {
                 Connect(step, port, target?.Step);
@@ -479,14 +632,14 @@ public sealed class RuleGraphView : UserControl
     {
         _lines.ForEach(_canvas.Children.Remove);
         _lines.Clear();
-        _canvas.Width = _ports.Keys.Max(Canvas.GetLeft) + RuleBlock.BlockWidth + 40;
-        _canvas.Height = _ports.Keys.Max(Canvas.GetTop) + RuleBlock.BlockHeight + 40;
+        _canvas.Width = _ports.Keys.Max(b => Canvas.GetLeft(b) + b.Width) + 40;
+        _canvas.Height = _ports.Keys.Max(b => Canvas.GetTop(b) + b.Height) + 40;
         foreach (RuleLink link in RuleGraph.GetLinks(_rule!))
         {
             RuleBlock from = _ports.Keys.First(b => b.Step == link.From), to = _ports.Keys.First(b => b.Step == link.To);
             Point start = OutputOf(from, link.Port);
             bool isWay = _way is not null && _way.ContainsKey(link.To.Id);
-            Path line = CreateLine(start, new Point(Canvas.GetLeft(to), Canvas.GetTop(to) + (RuleBlock.BlockHeight / 2)), isWay);
+            Path line = CreateLine(start, new Point(Canvas.GetLeft(to), Canvas.GetTop(to) + PortHeight), isWay);
             _lines.Add(line);
             _canvas.Children.Add(line);
         }
@@ -519,15 +672,18 @@ public sealed class RuleGraphView : UserControl
         return new PathGeometry([new PathFigure(from, [new BezierSegment(new Point(from.X + bend, from.Y), new Point(to.X - bend, to.Y), to, true)], false)]);
     }
 
-    private static Point OutputOf(RuleBlock block, RulePort port) => new(Canvas.GetLeft(block) + RuleBlock.BlockWidth,
-        Canvas.GetTop(block) + port switch { RulePort.Yes => 28, RulePort.No => 66, _ => RuleBlock.BlockHeight / 2 });
+    private static Point OutputOf(RuleBlock block, RulePort port) => new(Canvas.GetLeft(block) + block.Width,
+        Canvas.GetTop(block) + port switch { RulePort.Yes => 28, RulePort.No => 66, _ => PortHeight });
 
     private void Frame(RuleBlock block)
     {
-        var border = (Border)block.Content;
+        var border = (Border)((Grid)block.Content).Children[0];
         bool isSelected = _hasSelection && block.Step == _selected;
         bool isWay = _way is not null && (block.Step is null || _way.ContainsKey(block.Step.Id));
-        border.BorderThickness = new Thickness(isSelected || isWay || block.IsKeyboardFocused ? 2 : 1);
+        // Frame and padding always take the same room, so that a selected block needs no other size.
+        double frame = isSelected || isWay || block.IsKeyboardFocused ? 2 : 1;
+        border.BorderThickness = new Thickness(frame);
+        border.Padding = new Thickness(2 - frame);
         border.SetResourceReference(Border.BorderBrushProperty, isSelected ? "AnWaSoft.Brush.Accent" : isWay || block.IsKeyboardFocused ? "AnWaSoft.Brush.Primary" : "MaterialDesign.Brush.Separator.Background");
         border.Opacity = _way is null || isWay ? 1 : 0.55;
     }
@@ -573,6 +729,14 @@ public sealed class RuleGraphView : UserControl
             Choice<RuleStep?>[] choices = [new(null, "– nichts –"), .. steps.Where(s => RuleGraph.WhyNot(rule, from, port, s) is null).Select(s => new Choice<RuleStep?>(s, Describe(s)))];
             _details.Children.Add(RuleEditor.Choose(port switch { RulePort.Yes => "Bei „ja“ weiter mit", RulePort.No => "Bei „nein“ weiter mit", _ => "Weiter mit" }, 300, choices,
                 links.FirstOrDefault(l => l.From == from && l.Port == port)?.To, to => Connect(from, port, to)));
+        }
+
+        if (_selected is null ? rule.Width is not null : _selected.Width is not null)
+        {
+            RuleStep? sized = _selected;
+            Button automatic = RuleEditor.Command("Größe dem Text anpassen", () => ResetSize(sized));
+            automatic.HorizontalAlignment = HorizontalAlignment.Left;
+            _details.Children.Add(automatic);
         }
 
         if (_selected is { } step)

@@ -50,7 +50,7 @@ A property that is unknown, for example text that is not loaded, is neither true
 ## Views
 
 - The form and the graphical editor edit the same steps. A rule that one view can build is complete in the other.
-- The graph is a tree: every block has one input. Positions of blocks are stored, but have no meaning for the evaluation.
+- The graph is a tree: every block has one input. Positions and sizes of blocks are stored, but have no meaning for the evaluation.
 - The graph shows the way of a chosen mail through the rule.
 - The folder structure shows the number of rules per folder, lists them and jumps to a rule.
 

@@ -109,6 +109,11 @@ public sealed class Rule
 
     public double? Y { get; set; }
 
+    /// <summary>Size of the source block when the user has changed it; otherwise it follows from the text.</summary>
+    public double? Width { get; set; }
+
+    public double? Height { get; set; }
+
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
 }
 
@@ -118,7 +123,7 @@ public sealed class RuleChain
     public List<RuleStep> Steps { get; set; } = [];
 }
 
-/// <summary>An action or a branch. The place in the graph has no meaning for the result.</summary>
+/// <summary>An action or a branch. The place and the size in the graph have no meaning for the result.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
 [JsonDerivedType(typeof(RuleAction), "Action")]
 [JsonDerivedType(typeof(RuleBranch), "Branch")]
@@ -129,6 +134,11 @@ public abstract class RuleStep
     public double? X { get; set; }
 
     public double? Y { get; set; }
+
+    /// <summary>Size of the block when the user has changed it; otherwise it follows from the text.</summary>
+    public double? Width { get; set; }
+
+    public double? Height { get; set; }
 }
 
 public sealed class RuleAction : RuleStep
