@@ -1,0 +1,133 @@
+using System.Text.Json;
+
+using AnWaImapArchiver.Core.Rules;
+
+using Microsoft.Extensions.Logging;
+
+namespace AnWaImapArchiver.Core.Services;
+
+/// <summary>A file holds no usable rules. The message is a German text for the user.</summary>
+public sealed class RuleException(string message) : Exception(message);
+
+/// <summary>Keeps the rules in <c>rules.json</c> in the per-user data folder, and reads and writes the same format elsewhere.</summary>
+public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation location)
+{
+    public const string FileName = "rules.json";
+    private const string Format = "AnWa-IMAP-Archiver rules";
+    private const int Version = 1;
+    private const int MaxDepth = 40;
+
+    private readonly string _path = Path.Combine(location.DirectoryPath, FileName);
+
+    private sealed record RuleFile(string? Format, int Version, List<Rule>? Rules);
+
+    /// <summary>
+    /// The rules in their order. A damaged file is set aside, so that the next save does not destroy it;
+    /// <paramref name="problem"/> then holds a German text for the user.
+    /// </summary>
+    public List<Rule> Load(out string? problem)
+    {
+        problem = null;
+        if (!File.Exists(_path))
+        {
+            return [];
+        }
+
+        try
+        {
+            return Read(_path);
+        }
+        catch (RuleException ex)
+        {
+            string aside = $"{_path}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}";
+            logger.LogError(ex, "The rules {Path} are damaged and are set aside as {Aside}.", _path, aside);
+            File.Move(_path, aside, overwrite: true);
+            problem = $"Die gespeicherten Regeln sind beschädigt und wurden als „{Path.GetFileName(aside)}“ zur Seite gelegt.";
+            return [];
+        }
+    }
+
+    public void Save(IReadOnlyList<Rule> rules) => Export(_path, rules);
+
+    /// <summary>Reads rules of a file for adding them: they are switched off and get new numbers.</summary>
+    public static List<Rule> Import(string path)
+    {
+        List<Rule> rules = Read(path);
+        foreach (Rule rule in rules)
+        {
+            rule.IsEnabled = false;
+            Renew(rule);
+        }
+
+        return rules;
+    }
+
+    public static void Export(string path, IReadOnlyList<Rule> rules) => JsonFile.WriteAtomically(path, new RuleFile(Format, Version, [.. rules]));
+
+    /// <summary>An independent copy with the same numbers.</summary>
+    public static List<Rule> Copy(IEnumerable<Rule> rules) => JsonSerializer.Deserialize<List<Rule>>(JsonSerializer.Serialize(rules, JsonFile.Options), JsonFile.Options)!;
+
+    /// <summary>A copy of a rule as a new one, switched off.</summary>
+    public static Rule Duplicate(Rule rule)
+    {
+        Rule copy = Copy([rule])[0];
+        copy.IsEnabled = false;
+        copy.Name += " (Kopie)";
+        Renew(copy);
+        return copy;
+    }
+
+    private static void Renew(Rule rule)
+    {
+        rule.Id = Rule.NewId();
+        foreach (RuleStep step in RuleGraph.AllSteps(rule))
+        {
+            step.Id = Rule.NewId();
+        }
+    }
+
+    private static List<Rule> Read(string path)
+    {
+        RuleFile? file;
+        try
+        {
+            file = JsonFile.Read<RuleFile>(path);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            file = null;
+        }
+
+        if (file is not { Format: Format, Rules: { } rules })
+        {
+            throw new RuleException("Die Datei enthält keine Regeln dieses Programms.");
+        }
+
+        if (file.Version > Version)
+        {
+            throw new RuleException("Die Datei stammt aus einer neueren Version dieses Programms.");
+        }
+
+        return rules.All(IsSound) ? rules : throw new RuleException("Die Regeln in der Datei sind unvollständig oder beschädigt.");
+    }
+
+    /// <summary>A file can be edited by hand; nothing in it may be missing that the program relies on.</summary>
+    private static bool IsSound(Rule? rule) =>
+        rule is { Id.Length: > 0, Name: not null, Scope: { Accounts: { } accounts, ChosenFolders: { } folders }, Steps: { } steps, Loose: { } loose }
+        && accounts.All(a => a is not null) && folders.All(f => f is not null) && AreSound(steps, 0) && loose.All(c => c is { Steps.Count: > 0 } && AreSound(c.Steps, 0))
+        && RuleGraph.AllSteps(rule).Select(s => s.Id).ToArray() is var ids && ids.Distinct(StringComparer.Ordinal).Count() == ids.Length;
+
+    private static bool AreSound(List<RuleStep> steps, int depth) => depth < MaxDepth && steps.All(s => s switch
+    {
+        RuleAction { Id.Length: > 0 } => true,
+        RuleBranch { Id.Length: > 0, Condition: { } condition, Then: { } then, Else: { } other } => IsSound(condition, 0) && AreSound(then, depth + 1) && AreSound(other, depth + 1),
+        _ => false,
+    });
+
+    private static bool IsSound(RuleCondition? condition, int depth) => depth < MaxDepth && condition switch
+    {
+        RuleGroup { Items: { } items } => items.All(i => IsSound(i, depth + 1)),
+        RuleCheck { Values: { } values } => values.All(v => v is not null),
+        _ => false,
+    };
+}

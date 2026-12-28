@@ -1,0 +1,203 @@
+using System.Text.Json.Serialization;
+
+namespace AnWaImapArchiver.Core.Rules;
+
+/// <summary>Where the mails of a rule are.</summary>
+public enum RulePlace
+{
+    Server,
+    Archive,
+}
+
+/// <summary>Which folders of a mailbox a rule looks at.</summary>
+public enum RuleFolders
+{
+    Inbox,
+
+    /// <summary>The inbox and all own folders, without junk, trash, drafts and sent mails.</summary>
+    All,
+    Chosen,
+}
+
+public enum RuleProperty
+{
+    Sender,
+    Recipient,
+    Subject,
+    Text,
+    Header,
+    Attachment,
+    Unread,
+    Flagged,
+
+    /// <summary>The user has written to the sender before.</summary>
+    Contact,
+    Size,
+    Age,
+}
+
+public enum RuleTest
+{
+    Contains,
+    Is,
+    StartsWith,
+    Yes,
+    No,
+    Present,
+    Missing,
+    Greater,
+    Less,
+}
+
+public enum RuleGroupMode
+{
+    All,
+    Any,
+    None,
+}
+
+public enum RuleActionKind
+{
+    Move,
+    Copy,
+    Archive,
+    Trash,
+    Flag,
+    MarkRead,
+
+    /// <summary>The mail stays in its folder, and no later rule applies.</summary>
+    Keep,
+}
+
+/// <summary>Mailboxes and folders of a rule. No account means all accounts.</summary>
+public sealed class RuleScope
+{
+    public RulePlace Place { get; set; }
+
+    /// <summary>Identities of the mailboxes.</summary>
+    public List<string> Accounts { get; set; } = [];
+
+    public RuleFolders Folders { get; set; }
+
+    /// <summary>Folder names from the root, separated by "/", for <see cref="RuleFolders.Chosen"/>.</summary>
+    public List<string> ChosenFolders { get; set; } = [];
+
+    public bool WithSubfolders { get; set; }
+}
+
+/// <summary>
+/// A rule: steps that run one after the other. The classes can be changed, because the form and the graph edit the same
+/// object; a run works on a copy.
+/// </summary>
+public sealed class Rule
+{
+    public string Id { get; set; } = NewId();
+
+    public string Name { get; set; } = string.Empty;
+
+    public bool IsEnabled { get; set; }
+
+    public RuleScope Scope { get; set; } = new();
+
+    public List<RuleStep> Steps { get; set; } = [];
+
+    /// <summary>Blocks of the graph that are not connected with the source. They never run.</summary>
+    public List<RuleChain> Loose { get; set; } = [];
+
+    /// <summary>Place of the source block in the graph.</summary>
+    public double? X { get; set; }
+
+    public double? Y { get; set; }
+
+    public static string NewId() => Guid.NewGuid().ToString("N")[..12];
+}
+
+/// <summary>Connected blocks without a connection to the source.</summary>
+public sealed class RuleChain
+{
+    public List<RuleStep> Steps { get; set; } = [];
+}
+
+/// <summary>An action or a branch. The place in the graph has no meaning for the result.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
+[JsonDerivedType(typeof(RuleAction), "Action")]
+[JsonDerivedType(typeof(RuleBranch), "Branch")]
+public abstract class RuleStep
+{
+    public string Id { get; set; } = Rule.NewId();
+
+    public double? X { get; set; }
+
+    public double? Y { get; set; }
+}
+
+public sealed class RuleAction : RuleStep
+{
+    public RuleActionKind Kind { get; set; }
+
+    /// <summary>Target folder, separated by "/". Null for an archive action keeps the folder of the server.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Identity of the mailbox that takes a moved mail; null for the same one.</summary>
+    public string? Account { get; set; }
+
+    /// <summary>True when the action decides where the mail is afterwards; it ends the evaluation of all rules.</summary>
+    [JsonIgnore]
+    public bool IsPlacement => Kind is RuleActionKind.Move or RuleActionKind.Archive or RuleActionKind.Trash or RuleActionKind.Keep;
+
+    [JsonIgnore]
+    public bool HasFolder => Kind is RuleActionKind.Move or RuleActionKind.Copy or RuleActionKind.Archive;
+}
+
+/// <summary>A condition with the steps for both results. A branch is the last step of its list.</summary>
+public sealed class RuleBranch : RuleStep
+{
+    public RuleGroup Condition { get; set; } = new();
+
+    public List<RuleStep> Then { get; set; } = [];
+
+    public List<RuleStep> Else { get; set; } = [];
+}
+
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
+[JsonDerivedType(typeof(RuleGroup), "Group")]
+[JsonDerivedType(typeof(RuleCheck), "Check")]
+public abstract class RuleCondition;
+
+public sealed class RuleGroup : RuleCondition
+{
+    public RuleGroupMode Mode { get; set; }
+
+    public List<RuleCondition> Items { get; set; } = [];
+}
+
+public sealed class RuleCheck : RuleCondition
+{
+    public RuleProperty Property { get; set; }
+
+    public RuleTest Test { get; set; }
+
+    /// <summary>Texts of which one is enough.</summary>
+    public List<string> Values { get; set; } = [];
+
+    /// <summary>Name of the header for <see cref="RuleProperty.Header"/>.</summary>
+    public string? Header { get; set; }
+
+    /// <summary>Megabytes for the size, days for the age.</summary>
+    public double? Number { get; set; }
+
+    [JsonIgnore]
+    public bool HasValues => Test is RuleTest.Contains or RuleTest.Is or RuleTest.StartsWith;
+
+    [JsonIgnore]
+    public bool HasNumber => Test is RuleTest.Greater or RuleTest.Less;
+
+    /// <summary>The tests that fit a property; the first one is the default.</summary>
+    public static IReadOnlyList<RuleTest> TestsFor(RuleProperty property) => property switch
+    {
+        RuleProperty.Sender or RuleProperty.Recipient or RuleProperty.Subject or RuleProperty.Text => [RuleTest.Contains, RuleTest.Is, RuleTest.StartsWith],
+        RuleProperty.Header => [RuleTest.Present, RuleTest.Missing, RuleTest.Contains],
+        RuleProperty.Size or RuleProperty.Age => [RuleTest.Greater, RuleTest.Less],
+        _ => [RuleTest.Yes, RuleTest.No],
+    };
+}

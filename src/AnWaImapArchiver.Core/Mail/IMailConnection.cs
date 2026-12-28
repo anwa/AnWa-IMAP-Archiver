@@ -78,6 +78,12 @@ public interface IMailConnection : IAsyncDisposable
     /// <summary>Sizes in bytes of the given messages, including their attachments.</summary>
     Task<IReadOnlyDictionary<uint, long>> GetSizesAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Headers of the given messages by name, decoded; several headers with the same name are joined, and a missing one
+    /// is null. Messages that no longer exist are missing from the result.
+    /// </summary>
+    Task<IReadOnlyDictionary<uint, IReadOnlyDictionary<string, string?>>> GetHeadersAsync(IReadOnlyList<uint> uids, IReadOnlyCollection<string> names, CancellationToken cancellationToken);
+
     /// <summary>UIDs of the messages of the open folder that contain the text in the header or the body.</summary>
     Task<IReadOnlyList<uint>> SearchTextAsync(string text, CancellationToken cancellationToken);
 
@@ -86,6 +92,9 @@ public interface IMailConnection : IAsyncDisposable
     /// Failures of <paramref name="target"/> are passed on unchanged.
     /// </summary>
     Task<bool> DownloadAsync(uint uid, Stream target, CancellationToken cancellationToken);
+
+    /// <summary>Flags messages of the open, writable folder or marks them as read; no flag is ever removed.</summary>
+    Task AddFlagsAsync(IReadOnlyList<uint> uids, bool flagged, bool seen, CancellationToken cancellationToken);
 
     /// <summary>Permanently deletes messages of the open, writable folder.</summary>
     Task DeleteAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken);

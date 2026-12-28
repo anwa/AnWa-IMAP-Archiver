@@ -125,6 +125,27 @@ public static class FolderStructure
             .OrderByDescending(f => f.Path[^1] == name).FirstOrDefault();
     }
 
+    /// <summary>True for two names that the comparison takes for the same folder.</summary>
+    public static bool IsSame(string first, string second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return Key(first) == Key(second);
+    }
+
+    /// <summary>
+    /// The folder of a mailbox for a name separated by "/", or null. It is found like in <see cref="Compare"/>; the
+    /// inbox has the name "INBOX".
+    /// </summary>
+    public static MailFolder? Find(IReadOnlyList<MailFolder> existing, string folder)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        ArgumentNullException.ThrowIfNull(folder);
+        return Best(folder) ?? existing.Where(f => f.Role == FolderRole.Inbox).Select(f => Best(string.Join(Separator, f.Path) + Separator + folder)).FirstOrDefault(f => f is not null);
+
+        MailFolder? Best(string name) => existing.Where(f => IsSame(string.Join(Separator, f.Path), name)).OrderByDescending(f => string.Join(Separator, f.Path) == name).FirstOrDefault();
+    }
+
     private static string Join(string? parent, string name) => parent is null ? name : parent + Separator + name;
 
     private static void CheckInbox(string folder)

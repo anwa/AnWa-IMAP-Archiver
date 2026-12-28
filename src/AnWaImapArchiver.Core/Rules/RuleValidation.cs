@@ -1,0 +1,114 @@
+namespace AnWaImapArchiver.Core.Rules;
+
+/// <summary>Why a rule cannot run. <c>StepId</c> names the block, or is null for the rule itself. The text is German.</summary>
+public sealed record RuleProblem(string? StepId, string Text);
+
+/// <summary>Finds what is unfinished or contradictory in a rule.</summary>
+public static class RuleValidation
+{
+    public static IReadOnlyList<RuleProblem> Check(Rule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        var problems = new List<RuleProblem>();
+        if (string.IsNullOrWhiteSpace(rule.Name))
+        {
+            problems.Add(new RuleProblem(null, "Die Regel braucht einen Namen."));
+        }
+
+        if (rule.Scope.Folders == RuleFolders.Chosen && !rule.Scope.ChosenFolders.Any(f => !string.IsNullOrWhiteSpace(f)))
+        {
+            problems.Add(new RuleProblem(null, "Bitte mindestens einen Ordner eintragen, für den die Regel gilt."));
+        }
+
+        if (!RuleGraph.StepsOf(rule.Steps).OfType<RuleAction>().Any())
+        {
+            problems.Add(new RuleProblem(null, "Die Regel hat noch keine Aktion."));
+        }
+
+        CheckSteps(rule.Steps, rule.Scope.Place, problems);
+        foreach (RuleChain chain in rule.Loose.Where(c => c.Steps.Count > 0))
+        {
+            problems.Add(new RuleProblem(chain.Steps[0].Id, "Ein Baustein ist nicht verbunden. Bitte verbinden oder löschen."));
+        }
+
+        return problems;
+    }
+
+    private static void CheckSteps(List<RuleStep> steps, RulePlace place, List<RuleProblem> problems)
+    {
+        for (int i = 0; i < steps.Count; i++)
+        {
+            RuleStep step = steps[i];
+            bool isLast = i == steps.Count - 1;
+            if (step is RuleAction action)
+            {
+                CheckAction(action, place, problems);
+                if (action.IsPlacement && !isLast)
+                {
+                    problems.Add(new RuleProblem(steps[i + 1].Id, "Dieser Schritt wird nie erreicht: Davor bekommt die Mail schon ihren Platz."));
+                }
+            }
+            else if (step is RuleBranch branch)
+            {
+                CheckCondition(branch.Condition, branch.Id, place, problems);
+                if (branch.Then.Count + branch.Else.Count == 0)
+                {
+                    problems.Add(new RuleProblem(branch.Id, "Nach „Wenn“ fehlt eine Aktion."));
+                }
+
+                if (!isLast)
+                {
+                    problems.Add(new RuleProblem(steps[i + 1].Id, "Nach „Wenn“ kann nur „Dann“ oder „Sonst“ weiterführen."));
+                }
+
+                CheckSteps(branch.Then, place, problems);
+                CheckSteps(branch.Else, place, problems);
+            }
+        }
+    }
+
+    private static void CheckAction(RuleAction action, RulePlace place, List<RuleProblem> problems)
+    {
+        if (place == RulePlace.Archive && action.Kind is not (RuleActionKind.Move or RuleActionKind.Keep))
+        {
+            problems.Add(new RuleProblem(action.Id, $"„{RuleText.Name(action.Kind)}“ gibt es im Archiv nicht."));
+        }
+        else if (action.Kind is RuleActionKind.Move or RuleActionKind.Copy && string.IsNullOrWhiteSpace(action.Folder))
+        {
+            problems.Add(new RuleProblem(action.Id, $"„{RuleText.Name(action.Kind)}“ braucht einen Zielordner."));
+        }
+    }
+
+    private static void CheckCondition(RuleCondition condition, string step, RulePlace place, List<RuleProblem> problems)
+    {
+        if (condition is RuleGroup group)
+        {
+            if (group.Items.Count == 0)
+            {
+                problems.Add(new RuleProblem(step, "Eine Gruppe hat noch keine Bedingung."));
+            }
+
+            foreach (RuleCondition item in group.Items)
+            {
+                CheckCondition(item, step, place, problems);
+            }
+        }
+        else if (condition is RuleCheck check && ProblemOf(check, place) is { } text)
+        {
+            problems.Add(new RuleProblem(step, text));
+        }
+    }
+
+    private static string? ProblemOf(RuleCheck check, RulePlace place)
+    {
+        string name = $"„{RuleText.Name(check.Property)}“";
+        return !RuleCheck.TestsFor(check.Property).Contains(check.Test) ? $"Der Vergleich passt nicht zu {name}."
+            : place == RulePlace.Archive && check.Property is RuleProperty.Unread or RuleProperty.Flagged ? $"{name} ist im Archiv nicht bekannt."
+            : check.Property == RuleProperty.Header && !IsHeaderName(check.Header) ? "Bitte den Namen der Kopfzeile eintragen, zum Beispiel List-Unsubscribe."
+            : check.HasValues && !check.Values.Any(v => !string.IsNullOrWhiteSpace(v)) ? $"Bei {name} fehlt der Suchtext."
+            : check.HasNumber && check.Number is not >= 0 ? $"Bei {name} fehlt die Zahl."
+            : null;
+    }
+
+    private static bool IsHeaderName(string? name) => !string.IsNullOrEmpty(name) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+}

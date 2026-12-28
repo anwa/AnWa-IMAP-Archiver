@@ -21,6 +21,15 @@ public sealed record MoveResult(int Moved, int Kept, int FoldersMoved, long Byte
     public bool IsComplete => !Cancelled && Kept == 0 && Problems.Count == 0;
 }
 
+/// <summary>Result of copying within a mailbox. <c>Failed</c> holds the mails whose copy is not certain; <c>Problems</c> are German texts.</summary>
+public sealed record CopyResult(int Copied, IReadOnlyList<MailSelection> Failed, IReadOnlyList<string> Problems);
+
+/// <summary>A copy on the server keeps the Message-ID, the size and the time of arrival; together they name a mail.</summary>
+internal sealed record MessageKey(string? MessageId, long Size, long? ReceivedAt)
+{
+    public static MessageKey Of(ServerMessage message) => new(message.MessageId, message.Size, message.ReceivedAt?.ToUnixTimeSeconds());
+}
+
 /// <summary>
 /// Moves mails and folders to another folder of the same mailbox or of another account. The server moves within a
 /// mailbox. Between mailboxes a mail is copied, loaded again from the target and compared with its original; only then
@@ -30,6 +39,8 @@ public sealed class ServerMove(IMailConnector connector, ServerDeletion deletion
 {
     /// <summary>Small, because an interrupted connection can leave the copies of one batch behind.</summary>
     private const int CopyBatchSize = 10;
+
+    private const int KeyBatchSize = 500;
 
     /// <summary>
     /// Moves the chosen mails. With <paramref name="keepFolders"/> a completely chosen folder becomes a subfolder of the
@@ -290,6 +301,70 @@ public sealed class ServerMove(IMailConnector connector, ServerDeletion deletion
                 throw new MailException("Der Server hat nicht alle Kopien bestätigt; die übrigen Mails blieben am alten Platz.");
             }
         }
+    }
+
+    /// <summary>
+    /// Copies the chosen mails to another folder of the mailbox. A mail that the folder already has is left out, so that
+    /// repeating a copy never makes doubles.
+    /// </summary>
+    public async Task<CopyResult> CopyAsync(MailAccount account, string password, IReadOnlyList<MailSelection> selections, string target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(selections);
+        await using IMailConnection connection = await connector.ConnectAsync(account, password, cancellationToken).ConfigureAwait(false);
+        if (!connection.CanDeleteSingleMessages)
+        {
+            throw new MailException("Der Server meldet nicht, unter welcher Nummer er eine Mail ablegt (UIDPLUS fehlt). Die Kopien könnten nicht geprüft werden.");
+        }
+
+        HashSet<MessageKey> present = await GetKeysAsync(connection, target, cancellationToken).ConfigureAwait(false);
+        int copied = 0;
+        var problems = new List<string>();
+        var failed = new List<MailSelection>();
+        foreach (MailSelection selection in selections)
+        {
+            string from = selection.Folder.FullName;
+            foreach (uint[] batch in selection.Uids!.Order().Chunk(ServerDeletion.BatchSize))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (await connection.OpenFolderAsync(from, writable: false, cancellationToken).ConfigureAwait(false) != selection.UidValidity)
+                {
+                    failed.Add(selection with { Uids = batch.ToHashSet() });
+                    problems.Add($"Ordner „{from}“ hat sich auf dem Server geändert; dort wurde nichts kopiert.");
+                    break;
+                }
+
+                ServerMessage[] messages = [.. (await connection.GetMessagesAsync(batch, withStructure: false, cancellationToken).ConfigureAwait(false)).Where(m => present.Add(MessageKey.Of(m)))];
+                if (messages.Length == 0)
+                {
+                    continue;
+                }
+
+                uint[] confirmed = await CopyWithinAsync(connection, selection, messages.ToDictionary(m => m.Uid, m => m.Size), target).ConfigureAwait(false);
+                copied += confirmed.Length;
+                if (confirmed.Length < messages.Length)
+                {
+                    failed.Add(selection with { Uids = messages.Select(m => m.Uid).Except(confirmed).ToHashSet() });
+                    problems.Add($"Ordner „{from}“: Der Server hat {messages.Length - confirmed.Length} Kopien nicht bestätigt.");
+                }
+            }
+        }
+
+        logger.LogInformation("Copied {Copied} messages within account {Account}; {Failed} were not confirmed.", copied, account.Id, failed.Sum(f => f.Uids!.Count));
+        return new CopyResult(copied, failed, problems);
+    }
+
+    /// <summary>What tells the mails of a folder apart, read without changing anything.</summary>
+    internal static async Task<HashSet<MessageKey>> GetKeysAsync(IMailConnection connection, string folder, CancellationToken cancellationToken)
+    {
+        await connection.OpenFolderAsync(folder, writable: false, cancellationToken).ConfigureAwait(false);
+        var keys = new HashSet<MessageKey>();
+        foreach (uint[] batch in (await connection.GetUidsAsync(cancellationToken).ConfigureAwait(false)).Chunk(KeyBatchSize))
+        {
+            keys.UnionWith((await connection.GetMessagesAsync(batch, withStructure: false, cancellationToken).ConfigureAwait(false)).Select(MessageKey.Of));
+        }
+
+        return keys;
     }
 
     /// <summary>For servers without MOVE: copies the messages and returns those whose copy is there with the same size.</summary>
