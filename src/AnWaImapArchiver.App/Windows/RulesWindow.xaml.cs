@@ -35,7 +35,7 @@ public sealed record RuleSource(string Name, RulePlace Place, string? Identity)
 /// </summary>
 public partial class RulesWindow : ChromeWindow
 {
-    private const string FileFilter = "Regeln (*.json)|*.json";
+    private const string FileFilter = "Regeln (*.json)|*.json|Regeln als Code (*.py)|*.py";
     private readonly MainViewModel _model;
     private readonly RuleStore _store;
     private readonly IReadOnlyList<PlannedFolder> _structure;
@@ -94,12 +94,34 @@ public partial class RulesWindow : ChromeWindow
             _operation.Cancel();
             e.Cancel = true;
         }
+        else if (IsCodeUnfinished("Er geht beim Schließen verloren.", "Schließen"))
+        {
+            e.Cancel = true;
+        }
         else if (!Save())
         {
             e.Cancel = !MessageDialog.Confirm(this, "Die letzte Änderung konnte nicht gespeichert werden. Trotzdem schließen?", Title, "Schließen", "Zurück", StatusKind.Warning);
         }
 
         base.OnClosing(e);
+    }
+
+    /// <summary>
+    /// Takes over the code that was just typed. When code of a rule has a mistake, asks whether to go on without it; true
+    /// means that the user wants to correct it first.
+    /// </summary>
+    private bool IsCodeUnfinished(string consequence, string goOn)
+    {
+        CodeView.Commit();
+        if (CodeView.Unfinished is not { } rule || _rows.FirstOrDefault(r => r.Rule == rule) is not { } row
+            || MessageDialog.Confirm(this, $"Der geänderte Code der Regel „{row.Name}“ hat noch einen Fehler und ist nicht übernommen. {consequence}", Title, goOn, "Zum Code", StatusKind.Warning))
+        {
+            return false;
+        }
+
+        RuleList.SelectedItem = row;
+        Tabs.SelectedItem = CodeTab;
+        return true;
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
@@ -120,6 +142,7 @@ public partial class RulesWindow : ChromeWindow
 
     private void OnCopyClick(object sender, RoutedEventArgs e)
     {
+        CodeView.Commit();
         if (Selected is { } row)
         {
             Insert(_rows.IndexOf(row) + 1, [RuleStore.Duplicate(row.Rule)]);
@@ -135,6 +158,7 @@ public partial class RulesWindow : ChromeWindow
 
         int index = _rows.IndexOf(row);
         _rows.Remove(row);
+        CodeView.Forget(row.Rule);
         RuleList.SelectedIndex = Math.Min(index, _rows.Count - 1);
         OnEdited(true);
     }
@@ -169,7 +193,7 @@ public partial class RulesWindow : ChromeWindow
     private void OnImportClick(object sender, RoutedEventArgs e)
     {
         const string title = "Regeln importieren";
-        var dialog = new OpenFileDialog { Title = title, Filter = FileFilter };
+        var dialog = new OpenFileDialog { Title = title, Filter = "Regeln und Code (*.json;*.py)|*.json;*.py|" + FileFilter };
         if (dialog.ShowDialog(this) != true)
         {
             return;
@@ -198,7 +222,13 @@ public partial class RulesWindow : ChromeWindow
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
         const string title = "Regeln exportieren";
-        var dialog = new SaveFileDialog { Title = title, Filter = FileFilter, FileName = "Regeln.json" };
+        if (IsCodeUnfinished("Exportiert wird die Regel, wie sie gespeichert ist.", "Exportieren"))
+        {
+            return;
+        }
+
+        // The chosen type adds the extension; in the code view code comes first.
+        var dialog = new SaveFileDialog { Title = title, Filter = FileFilter, FilterIndex = Tabs.SelectedItem == CodeTab ? 2 : 1, FileName = "Regeln", DefaultExt = Tabs.SelectedItem == CodeTab ? "py" : "json" };
         if (dialog.ShowDialog(this) != true)
         {
             return;
@@ -243,6 +273,16 @@ public partial class RulesWindow : ChromeWindow
         {
             GraphView.RefreshTexts();
         }
+        else if (Tabs.SelectedItem == CodeTab)
+        {
+            CodeView.Show(Selected?.Rule, OnCodeChanged);
+        }
+    }
+
+    private void OnCodeChanged()
+    {
+        ShowName();
+        OnEdited(false);
     }
 
     private void RefreshRows()
@@ -262,16 +302,21 @@ public partial class RulesWindow : ChromeWindow
 
     private void ShowRule()
     {
-        _updating = true;
-        NameBox.Text = Selected?.Rule.Name ?? string.Empty;
-        NameBox.IsEnabled = Selected is not null;
-        _updating = false;
+        ShowName();
         RefreshRows();
         ShowProblems();
         ShowView();
     }
 
-    private void ShowProblems() => ProblemText.Text = GraphProblemText.Text = Selected?.ProblemText ?? string.Empty;
+    private void ShowName()
+    {
+        _updating = true;
+        NameBox.Text = Selected?.Rule.Name ?? string.Empty;
+        NameBox.IsEnabled = Selected is not null;
+        _updating = false;
+    }
+
+    private void ShowProblems() => ProblemText.Text = GraphProblemText.Text = CodeProblemText.Text = Selected?.ProblemText ?? string.Empty;
 
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -294,6 +339,11 @@ public partial class RulesWindow : ChromeWindow
     private void ShowView()
     {
         ShowList();
+        if (Tabs.SelectedItem != CodeTab)
+        {
+            CodeView.Commit();
+        }
+
         // The button carries out what the dry run shows, so it is only there next to it.
         RunButton.Visibility = Tabs.SelectedItem == PlanTab ? Visibility.Visible : Visibility.Collapsed;
         if (Tabs.SelectedItem == FormTab)
@@ -303,6 +353,10 @@ public partial class RulesWindow : ChromeWindow
         else if (Tabs.SelectedItem == GraphTab)
         {
             GraphView.Show(Selected?.Rule, _editor, () => OnEdited(true), ScheduleSave);
+        }
+        else if (Tabs.SelectedItem == CodeTab)
+        {
+            CodeView.Show(Selected?.Rule, OnCodeChanged);
         }
     }
 
@@ -379,7 +433,7 @@ public partial class RulesWindow : ChromeWindow
 
     private async void OnPlanClick(object sender, RoutedEventArgs e)
     {
-        if (SourceBox.SelectedItem is not RuleSource source || !Save())
+        if (SourceBox.SelectedItem is not RuleSource source || IsCodeUnfinished("Der Probelauf nimmt die Regel, wie sie gespeichert ist.", "Probelauf starten") || !Save())
         {
             return;
         }
@@ -551,7 +605,7 @@ public partial class RulesWindow : ChromeWindow
     {
         using var operation = new CancellationTokenSource();
         _operation = operation;
-        ListPanel.IsEnabled = PlanOptions.IsEnabled = FormTab.IsEnabled = GraphTab.IsEnabled = false;
+        ListPanel.IsEnabled = PlanOptions.IsEnabled = FormTab.IsEnabled = GraphTab.IsEnabled = CodeTab.IsEnabled = false;
         WorkProgress.Visibility = StopButton.Visibility = Visibility.Visible;
         ShowState(StatusKind.Neutral, start);
         Action? complete = null;
@@ -571,7 +625,7 @@ public partial class RulesWindow : ChromeWindow
         finally
         {
             _operation = null;
-            ListPanel.IsEnabled = PlanOptions.IsEnabled = FormTab.IsEnabled = GraphTab.IsEnabled = true;
+            ListPanel.IsEnabled = PlanOptions.IsEnabled = FormTab.IsEnabled = GraphTab.IsEnabled = CodeTab.IsEnabled = true;
             WorkProgress.Visibility = StopButton.Visibility = Visibility.Collapsed;
         }
 

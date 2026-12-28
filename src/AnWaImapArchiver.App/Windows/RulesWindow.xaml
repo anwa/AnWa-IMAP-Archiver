@@ -95,6 +95,12 @@
                             <controls:RuleGraphView x:Name="GraphView" ExpandedChanged="OnGraphExpanded" />
                         </DockPanel>
                     </TabItem>
+                    <TabItem x:Name="CodeTab" Header="Code">
+                        <DockPanel Margin="0,12,0,0">
+                            <TextBlock x:Name="CodeProblemText" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.StatusText}" aw:StatusAssist.Kind="Warning" />
+                            <controls:RuleCodeView x:Name="CodeView" />
+                        </DockPanel>
+                    </TabItem>
                     <TabItem x:Name="PlanTab" Header="Probelauf">
                         <DockPanel Margin="0,12,0,0">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.Text.Muted}"

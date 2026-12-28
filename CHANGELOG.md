@@ -2,6 +2,11 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.13.0 (unreleased)
+
+- New: the tab "Code" shows a rule in the notation of Python with German names, for example `if mail.betreff.enthält("Rechnung"):`. The code can be edited; text without a mistake changes the rule at once, and a mistake is shown with its line. Blocks of the graph keep their places. The code is only read, never executed.
+- New: rules can be exported as code (`*.py`) and imported from it, next to the own format. Imported rules are switched off at first.
+
 ## v0.12.0 (2026-12-28)
 
 - New: several blocks can be selected with a frame, with Ctrl and a click, or with Ctrl+A. They are moved and deleted together.

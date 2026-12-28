@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="AnWaSoft.Design.Wpf" />
+    <PackageReference Include="AvalonEdit" />
     <PackageReference Include="MaterialDesignThemes" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Web.WebView2" />

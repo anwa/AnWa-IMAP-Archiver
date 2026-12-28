@@ -70,7 +70,7 @@ public static class HelpContent
         new("Mails mit Regeln sortieren",
         [
             Text("Das Filtersymbol in der Titelleiste öffnet die Regeln. Eine Regel sagt, für welche Mails sie gilt und was mit ihnen geschieht. Regeln laufen nur, wenn du sie startest."),
-            Step(1, "„Neue Regel“ wählen und unter „Formular“ oder „Grafisch“ ausfüllen. Beide zeigen dieselbe Regel. Änderungen werden sofort gespeichert."),
+            Step(1, "„Neue Regel“ wählen und unter „Formular“, „Grafisch“ oder „Code“ ausfüllen. Alle zeigen dieselbe Regel. Änderungen werden sofort gespeichert."),
             Step(2, "Unter „Probelauf“ wählen, um welche Mails es geht, und „Probelauf starten“. Er zeigt für jede Mail Ergebnis und Grund und ändert nichts."),
             Step(3, "„… Mails ausführen“ erledigt genau die Mails der gewählten Kachel, zum Beispiel erst einmal nur die einer Regel."),
             Point("Die Reihenfolge zählt: Die oberste Regel, die eine Mail verschiebt, archiviert, in den Papierkorb legt oder im Ordner lässt, gewinnt. Markieren und Kopieren beenden die Suche nicht."),
@@ -82,6 +82,8 @@ public static class HelpContent
             Point("Das Mausrad zoomt, die rechte Maustaste verschiebt den Ausschnitt."),
             Point("Jede Bedingung ist in der Grafik ein eigener Baustein. Ihr Ergebnis geht direkt oder über „UND“, „ODER“ und „NICHT“ von unten in das „Wenn“. Es darf auch an mehrere Bausteine gehen. Durchgezogene Linien sind der Weg der Mail, gestrichelte die Ergebnisse."),
             Point("Die Größe eines Bausteins änderst du an seiner Ecke unten rechts oder mit Umschalt und den Pfeiltasten. Ein Doppelklick auf die Ecke passt ihn dem Text an."),
+            Point("„Code“ zeigt die Regel in der Schreibweise von Python. Text ohne Fehler gilt sofort; bei einem Fehler steht oben die Zeile, und die Regel bleibt, wie sie war. Kommentare mit „#“ werden nicht gespeichert."),
+            Point("„Exportieren…“ und „Importieren…“ kennen zwei Dateitypen: *.json ist das eigene Format mit den Plätzen der Bausteine, *.py ist Code, den du auch in einem anderen Editor bearbeiten kannst."),
             Point("Fehlt ein Zielordner oder ist etwas nicht bekannt, bleibt die Mail unberührt. Fehlende Ordner legst du in der Ordnerstruktur an."),
             Point("Ein Kontakt ist jemand, dem du schon geschrieben hast. Das Programm liest dafür die gesendeten Mails; die Liste bleibt auf deinem PC."),
             Point("„Archivieren“ löscht eine Mail erst vom Server, wenn ihre vollständige Kopie geprüft ist. Endgültig löschen kann eine Regel nicht."),
