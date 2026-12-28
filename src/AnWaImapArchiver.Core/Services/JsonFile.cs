@@ -25,11 +25,13 @@ public static class JsonFile
     }
 
     /// <summary>Writes a temporary file next to the target and replaces the target with it.</summary>
-    public static void WriteAtomically<T>(string path, T value)
+    public static void WriteAtomically<T>(string path, T value) => WriteTextAtomically(path, JsonSerializer.Serialize(value, Options));
+
+    public static void WriteTextAtomically(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(value, Options));
+        File.WriteAllText(temp, text);
         File.Move(temp, path, overwrite: true);
     }
 }

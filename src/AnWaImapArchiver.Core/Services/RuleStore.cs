@@ -52,7 +52,7 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
     /// <summary>Reads rules of a file for adding them: they are switched off and get new numbers.</summary>
     public static List<Rule> Import(string path)
     {
-        List<Rule> rules = Read(path);
+        List<Rule> rules = IsCode(path) ? ReadCode(path) : Read(path);
         foreach (Rule rule in rules)
         {
             rule.IsEnabled = false;
@@ -62,7 +62,46 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
         return rules;
     }
 
-    public static void Export(string path, IReadOnlyList<Rule> rules) => JsonFile.WriteAtomically(path, new RuleFile(Format, Version, [.. rules]));
+    /// <summary>Writes rules as code when the file has the extension of Python, otherwise in the own format.</summary>
+    public static void Export(string path, IReadOnlyList<Rule> rules)
+    {
+        if (IsCode(path))
+        {
+            JsonFile.WriteTextAtomically(path, RuleCode.Write(rules).ReplaceLineEndings());
+        }
+        else
+        {
+            JsonFile.WriteAtomically(path, new RuleFile(Format, Version, [.. rules]));
+        }
+    }
+
+    private static bool IsCode(string path) => Path.GetExtension(path).Equals(RuleCode.Extension, StringComparison.OrdinalIgnoreCase);
+
+    private static List<Rule> ReadCode(string path)
+    {
+        try
+        {
+            return RuleCode.Read(File.ReadAllText(path));
+        }
+        catch (RuleCodeException ex)
+        {
+            throw new RuleException(ex.Message);
+        }
+    }
+
+    /// <summary>True when the rule can be saved and loaded again; one that is nested too deeply cannot.</summary>
+    internal static bool CanStore(Rule rule)
+    {
+        try
+        {
+            string text = JsonSerializer.Serialize(new RuleFile(Format, Version, [rule]), JsonFile.Options);
+            return JsonSerializer.Deserialize<RuleFile>(text, JsonFile.Options) is { Rules: [var read] } && IsSound(read);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>An independent copy with the same numbers.</summary>
     public static List<Rule> Copy(IEnumerable<Rule> rules)

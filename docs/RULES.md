@@ -56,10 +56,38 @@ A property that is unknown, for example text that is not loaded, is neither true
 - The steps are a tree: every step has one input. Positions and sizes of blocks are stored, but have no meaning for the evaluation.
 - The graph shows the way of a chosen mail through the rule and the result of every condition. Without a mail it shows made-up results that the user switches (`RuleEvaluator.Try`); they are never saved.
 - `RuleGraph.PlanInsertion` decides where a new block goes: into the selected connection, or to the selected port or block. A block that does not fit there without cutting off others stays loose.
+- The code view (`RuleCode`, `RuleCodeReader`) edits the same steps as text. Code with a mistake never changes the rule; the text stays in the window until it is corrected or discarded.
 - The folder structure shows the number of rules per folder, lists them and jumps to a rule.
+
+## Code
+
+The notation is a small part of Python with German names. `RuleCodeReader` is a parser for exactly these names; nothing is executed. Writing and reading a rule gives the same rule, apart from places and sizes of blocks, the numbers of blocks, and comments.
+
+```python
+@regel("Rechnungen", aktiv=True, ort="Server", ordner=["INBOX", "Shop"], unterordner=True, konten=["user@server"])
+def rechnungen(mail):
+    bedingung1 = mail.kontakt
+    if mail.betreff.enthält("Rechnung", "Invoice") and not bedingung1:
+        markieren()
+        verschieben("Rechnungen")
+    elif mail.alter_tage > 30 or bedingung1:
+        archivieren()
+    else:
+        behalten()
+```
+
+- `ort` is "Server" or "Archiv"; `ordner` is "Posteingang", "Alle" or a list; without `konten` the rule is for all accounts.
+- Texts: `absender`, `empfänger`, `betreff`, `text` with `.enthält(…)`, `.ist(…)`, `.beginnt_mit(…)`; `kopfzeile("Name")` with `.vorhanden`, `.fehlt`, `.enthält(…)`.
+- States: `anhang`, `ohne_anhang`, `ungelesen`, `gelesen`, `markiert`, `nicht_markiert`, `kontakt`, `kein_kontakt`. Numbers: `größe_mb`, `alter_tage` with `>` or `<`.
+- Actions: `verschieben("Ordner", konto="…")`, `kopieren("Ordner")`, `archivieren()`, `papierkorb()`, `markieren()`, `als_gelesen_markieren()`, `behalten()`.
+- A condition whose result goes to several blocks gets a name. A name that nothing uses is a loose condition; loose steps stand below `with nicht_verbunden():`.
+- `alle(…)`, `eine(…)` and `nicht()` stand for groups with fewer than two conditions, and `if ...:` for a branch without a condition.
+- What stands below an `if` at the same level follows on every way that is still open. The graph has no blocks with two inputs, so every way gets its own copy.
+- Code that the store could not load again, because it is nested too deeply, is refused (`RuleStore.CanStore`).
 
 ## Storage
 
 - `rules.json` in the user data folder, written through `JsonFile.WriteAtomically`.
 - Export and import use the same model with a format name and a version. An import shows its rules first, and imported rules are switched off.
+- The file extension decides about the format: `*.py` is code, everything else the own format.
 - Renaming a folder in the structure changes the rules that refer to it. Removing one is refused while rules refer to it, or the user chooses another folder.

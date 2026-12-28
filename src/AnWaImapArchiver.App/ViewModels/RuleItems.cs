@@ -55,6 +55,7 @@ public sealed class RuleRow(Rule rule, Action switched) : Observable
         ProblemVisibility = problems.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Detail = (Rule.Scope.Place == RulePlace.Archive ? "Archiv" : "Server") + (hits is { } count ? $" · {Format.Mails(count)}" : string.Empty);
         Raise(nameof(Name));
+        Raise(nameof(IsEnabled));
         Raise(nameof(AccessibleName));
     }
 }

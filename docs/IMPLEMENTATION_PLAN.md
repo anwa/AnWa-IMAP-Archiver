@@ -90,7 +90,14 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 - [x] Zoom with the wheel and a slider, more room for the graph
 - [ ] Tested by the user
 
-## M13 – Rules and Thunderbird (v0.13.0)
+## M13 – Rules as code (`feature/rule-code`, v0.13.0)
+
+- [x] Notation of Python with German names that holds everything that a rule means
+- [x] Tab "Code" with colours, line numbers, the line of a mistake and code to insert
+- [x] Export to and import from `*.py`
+- [ ] Tested by the user
+
+## M14 – Rules and Thunderbird (v0.14.0)
 
 - [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
 

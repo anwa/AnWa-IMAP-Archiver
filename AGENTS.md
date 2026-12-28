@@ -28,7 +28,7 @@ AnWa-IMAP-Archiver is a Windows desktop tool that shows the mailboxes of any num
 
 ## Stack
 
-- C# on .NET 11 (`net11.0-windows`), WPF, MaterialDesignThemes with the AnWa-Soft design library `AnWaSoft.Design.Wpf` from the local package feed `D:\Workspace\Claude\Design\packages` (`nuget.config`), MailKit for IMAP and MIME, `Microsoft.Data.Sqlite` for the index, Microsoft Edge WebView2 for HTML mails, `System.Text.Json`, `Microsoft.Extensions.Hosting`.
+- C# on .NET 11 (`net11.0-windows`), WPF, MaterialDesignThemes with the AnWa-Soft design library `AnWaSoft.Design.Wpf` from the local package feed `D:\Workspace\Claude\Design\packages` (`nuget.config`), MailKit for IMAP and MIME, `Microsoft.Data.Sqlite` for the index, Microsoft Edge WebView2 for HTML mails, AvalonEdit for the code of rules, `System.Text.Json`, `Microsoft.Extensions.Hosting`.
 - Look and feel come from the design library and follow its guide (`../../Design/README.md`). Colours and shared styles change in the Design repository, not here.
 - The Python sections of `../AGENTS.md` do not apply. Its configuration, GUI threading and release build rules apply with the .NET equivalents below.
 - Projects: a Core library without WPF references, the WPF application, and an xUnit test project for Core.
