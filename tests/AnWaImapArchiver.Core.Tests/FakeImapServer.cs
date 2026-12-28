@@ -137,6 +137,9 @@ public sealed class FakeImapServer : IDisposable
     /// <summary>Added to the reported sizes, for servers that report wrong ones.</summary>
     public int SizeError { get; set; }
 
+    /// <summary>Answers CREATE for this folder with NO.</summary>
+    public string? RefusedFolder { get; set; }
+
     /// <summary>Answers UNSUBSCRIBE with NO.</summary>
     public bool RefuseUnsubscribe { get; set; }
 
@@ -385,6 +388,9 @@ public sealed class FakeImapServer : IDisposable
                     }
 
                     await SendAsync($"{tag} OK {(command == "UID COPY" ? code : string.Empty)} done\r\n");
+                    break;
+                case "CREATE" when arguments.Trim('"') == RefusedFolder:
+                    await SendAsync($"{tag} NO not allowed\r\n");
                     break;
                 case "CREATE":
                     Add(arguments.Trim('"').TrimEnd('/'));

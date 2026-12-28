@@ -57,6 +57,16 @@ public static class HelpContent
             Point("Wer im Archiv verschiebt, muss nichts neu archivieren: Mails, die noch auf dem Server liegen, gelten dort weiter als archiviert. Der alte Ordner bleibt auf der Festplatte stehen, wird aber ohne Mails nicht mehr angezeigt."),
             Point("Schon archivierte Mails, die auf dem Server verschoben werden, gelten am neuen Platz als nicht archiviert. Beim nächsten Archivieren kommen sie noch einmal ins Archiv, dann unter dem neuen Ordner."),
         ]),
+        new("Ordnerstruktur planen",
+        [
+            Text("Das Baumsymbol in der Titelleiste öffnet die Ordnerstruktur. Dort legst du fest, welche Ordner es geben soll und was hineingehört. Änderungen werden sofort gespeichert."),
+            Step(1, "Mit „Neuer Ordner“ und „Unterordner“ die Struktur anlegen, rechts Name und Beschreibung eintragen. „Importieren…“ lädt eine Struktur aus einer Datei, „Exportieren…“ speichert sie."),
+            Step(2, "Bei „Abgleichen mit“ ein Konto wählen, auf dem Server oder im Archiv. Jeder Ordner zeigt dann, ob er vorhanden ist oder fehlt."),
+            Step(3, "Haken bei Ordnern entfernen, die dieses Konto nicht braucht, und „Fehlende anlegen…“ wählen."),
+            Point("Der Abgleich ändert keine vorhandenen Ordner und Mails. Groß- und Kleinschreibung spielt keine Rolle, damit keine doppelten Ordner entstehen."),
+            Point("„Entfernen“ und Umbenennen gelten nur für die Struktur, nicht für die Konten."),
+            Point("Leere Ordner im Archiv werden nur angezeigt, wenn sie zur Struktur gehören."),
+        ]),
         new("Löschen und Server aufräumen",
         [
             Point("„Endgültig löschen…“ löscht die angehakten Mails ohne Papierkorb, je nach Ansicht auf dem Server oder im Archiv. Das lässt sich nicht rückgängig machen."),

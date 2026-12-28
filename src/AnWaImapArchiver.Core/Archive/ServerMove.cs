@@ -217,6 +217,49 @@ public sealed class ServerMove(IMailConnector connector, ServerDeletion deletion
         return current!;
     }
 
+    /// <summary>
+    /// Creates the planned folders that a mailbox does not have yet, and nothing else. A folder that the server refuses
+    /// does not stop the others; its subfolders are left out.
+    /// </summary>
+    public async Task<FolderCreation> CreateFoldersAsync(MailAccount account, string password, IReadOnlyList<PlannedFolder> planned, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(planned);
+        await using IMailConnection connection = await connector.ConnectAsync(account, password, cancellationToken).ConfigureAwait(false);
+        StructureComparison comparison = FolderStructure.Compare(FolderStructure.Normalize(planned), await connection.GetFoldersAsync(cancellationToken).ConfigureAwait(false));
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var problems = new List<string>();
+        int created = 0;
+        foreach (FolderMatch match in comparison.Folders)
+        {
+            if (match.Existing is { } existing)
+            {
+                names[match.Planned.Folder] = existing.FullName;
+                continue;
+            }
+
+            string? parent = null;
+            if (match.Planned.Parent is { } above && !names.TryGetValue(above, out parent))
+            {
+                continue;
+            }
+
+            try
+            {
+                names[match.Planned.Folder] = await connection.GetOrCreateFolderAsync(parent, match.Planned.Path[^1], cancellationToken).ConfigureAwait(false);
+                created++;
+            }
+            catch (MailException ex) when (!ex.ConnectionLost)
+            {
+                logger.LogError(ex, "A planned folder could not be created on the server.");
+                problems.Add($"Ordner „{match.Planned.Folder}“: {ex.Message}");
+            }
+        }
+
+        logger.LogInformation("Created {Count} planned folders for account {Account}; {Problems} were refused.", created, account.Id, problems.Count);
+        return new FolderCreation(created, problems);
+    }
+
     private async Task MoveWithinAsync(IMailConnection connection, Guid account, MailSelection selection, uint[] uids, string to, Totals totals, Action<int, int> report, CancellationToken cancellationToken)
     {
         int done = 0;

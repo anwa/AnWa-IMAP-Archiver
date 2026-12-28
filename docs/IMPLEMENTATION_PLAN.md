@@ -55,6 +55,28 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 - [x] Remembered filters for the folder list and for the target folders of a move
 - [ ] Tested by the user with real accounts
 
+## M9 – Folder structure (`feature/folder-structure`, v0.9.0)
+
+- [x] Planned folders with descriptions, saved, exported and imported as JSON
+- [x] Comparison with an account on the server or in the archive; missing folders are created after a confirmation
+- [x] Empty archive folders of the structure are shown and offered as targets
+- [ ] Tested by the user with real accounts
+
+## M10 – Rules (v0.10.0)
+
+Goal (user decision, 2026-12-28): the best possible program to filter, sort and archive mails. The rules follow what is useful, not what Thunderbird or another mail program can express; an export there is an extra that reports what it cannot carry over. The graphical editor is a complete view for branched flows, not a preview.
+
+- [ ] Rules with nested conditions (and, or, not) on sender, recipient, subject, text, any header, attachment, size, age and state
+- [ ] Actions on the server: move, copy, flag, archive, trash; in the archive: move. All of them use the existing safe code
+- [ ] Dry run with the matches per rule, overlaps and the rest, before anything is changed
+- [ ] Two views of the same rules: a form, and a graphical editor with connected blocks as in Node-RED or n8n
+- [ ] The folder structure shows how many rules refer to a folder, lists them and jumps to a rule
+- [ ] Export and import in an own format
+
+## M11 – Rules and Thunderbird (v0.11.0)
+
+- [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
+
 ## Ideas, not planned
 
 - Archiving on a schedule without an open window

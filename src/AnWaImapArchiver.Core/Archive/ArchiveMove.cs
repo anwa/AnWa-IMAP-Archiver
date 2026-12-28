@@ -26,26 +26,84 @@ public sealed class ArchiveMove(ILogger<ArchiveMove> logger)
         return new MailFolder(folder.FullName, folder.Path, IsInbox(folder.FullName) ? FolderRole.Inbox : FolderRole.None, true);
     }
 
-    /// <summary>The folders of an account that hold mails, and the folders above them.</summary>
-    public static IReadOnlyList<MailFolder> GetTargets(MailArchive archive, string identity)
+    /// <summary>
+    /// The folders of an account that hold mails, the folders above them, and the empty ones that belong to the
+    /// <paramref name="planned"/> structure. Other empty folders are remains of moved or deleted mails.
+    /// </summary>
+    public static IReadOnlyList<MailFolder> GetTargets(MailArchive archive, string identity, IReadOnlyList<PlannedFolder>? planned = null)
+    {
+        (List<MailFolder> filled, IReadOnlyList<IndexedFolder> empty) = ReadFolders(archive, identity, planned ?? []);
+        return FolderTree.Sort(filled.Concat(empty.Select(ToMailFolder)).DistinctBy(f => f.FullName));
+    }
+
+    /// <summary>The empty folders of an account that belong to the planned structure, with their complete path.</summary>
+    public static IReadOnlyList<IndexedFolder> GetEmptyPlanned(MailArchive archive, string identity, IReadOnlyList<PlannedFolder> planned)
+    {
+        ArgumentNullException.ThrowIfNull(planned);
+        return planned.Count == 0 ? [] : ReadFolders(archive, identity, planned).Empty;
+    }
+
+    private static (List<MailFolder> Filled, IReadOnlyList<IndexedFolder> Empty) ReadFolders(MailArchive archive, string identity, IReadOnlyList<PlannedFolder> planned)
     {
         ArgumentNullException.ThrowIfNull(archive);
         IndexedFolder[] folders = [.. archive.Index.GetFolders().Where(f => f.AccountIdentity == identity)];
-        IReadOnlyDictionary<long, Dictionary<long, long>> filled = archive.Index.GetSizesByFolder(identity);
+        IReadOnlyDictionary<long, Dictionary<long, long>> sizes = archive.Index.GetSizesByFolder(identity);
         char separator = SeparatorOf(folders);
-        var result = new Dictionary<string, MailFolder>(StringComparer.Ordinal);
-        foreach (IndexedFolder folder in folders.Where(f => filled.ContainsKey(f.Id)))
+        var filled = new Dictionary<string, MailFolder>(StringComparer.Ordinal);
+        foreach (IndexedFolder folder in folders.Where(f => sizes.ContainsKey(f.Id)))
         {
-            result[folder.FullName] = ToMailFolder(folder);
+            filled[folder.FullName] = ToMailFolder(folder);
             for (int length = 1; length < folder.Path.Count; length++)
             {
                 string[] path = [.. folder.Path.Take(length)];
                 string name = string.Join(separator, path);
-                result.TryAdd(name, new MailFolder(name, path, IsInbox(name) ? FolderRole.Inbox : FolderRole.None, true));
+                filled.TryAdd(name, new MailFolder(name, path, IsInbox(name) ? FolderRole.Inbox : FolderRole.None, true));
             }
         }
 
-        return FolderTree.Sort(result.Values);
+        IndexedFolder[] empty = [.. folders.Where(f => !sizes.ContainsKey(f.Id)).Select(f => WithPath(f, separator)).Where(f => f.Path.Count > 0)];
+        MailFolder[] all = [.. filled.Values.Concat(empty.Select(ToMailFolder)).DistinctBy(f => f.FullName)];
+        HashSet<string> wanted = [.. FolderStructure.Compare(planned, all).Folders.Select(m => m.Existing?.FullName).OfType<string>()];
+        return ([.. filled.Values], [.. empty.Where(f => wanted.Contains(f.FullName))]);
+    }
+
+    /// <summary>The index knows the path of a folder from its files; for an empty folder it follows from the separator.</summary>
+    private static IndexedFolder WithPath(IndexedFolder empty, char separator) => empty with { Path = empty.FullName.Split(separator, StringSplitOptions.RemoveEmptyEntries) };
+
+    /// <summary>
+    /// Creates the planned folders that an account of the archive does not have yet. They are described by their
+    /// <c>_folder.json</c> like all others, so that a rebuild of the index finds them.
+    /// </summary>
+    public FolderCreation CreateFolders(MailArchive archive, ArchivedAccount account, IReadOnlyList<PlannedFolder> planned, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(archive);
+        ArgumentNullException.ThrowIfNull(account);
+        archive.Layout.EnsureAvailable();
+        planned = FolderStructure.Normalize(planned);
+        StructureComparison comparison = FolderStructure.Compare(planned, GetTargets(archive, account.Identity, planned));
+        char separator = SeparatorOf(archive.Index.GetFolders().Where(f => f.AccountIdentity == account.Identity));
+        string accountDirectory = archive.Layout.GetAccountDirectory(account);
+        var paths = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        int created = 0;
+        foreach (FolderMatch match in comparison.Folders)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (match.Existing is { } existing)
+            {
+                paths[match.Planned.Folder] = existing.Path;
+                continue;
+            }
+
+            string[] path = [.. match.Planned.Parent is { } parent ? paths[parent] : [], match.Planned.Path[^1].Replace(separator, '_')];
+            var folder = new MailFolder(string.Join(separator, path), path, FolderRole.None, true);
+            ArchiveLayout.GetFolderDirectory(accountDirectory, folder);
+            archive.Index.GetOrAddFolder(account.Identity, folder.FullName);
+            paths[match.Planned.Folder] = path;
+            created++;
+        }
+
+        logger.LogInformation("Created {Count} planned folders in the archive.", created);
+        return new FolderCreation(created, []);
     }
 
     /// <summary>
@@ -63,6 +121,7 @@ public sealed class ArchiveMove(ILogger<ArchiveMove> logger)
         IndexedFolder[] known = [.. archive.Index.GetFolders().Where(f => f.AccountIdentity == identity)];
         char separator = SeparatorOf(known);
         string[] parent = target.Folder is null ? [] : [.. GetTargets(archive, identity).FirstOrDefault(f => f.FullName == target.Folder)?.Path
+            ?? known.Where(f => f.FullName == target.Folder).Select(f => WithPath(f, separator).Path).FirstOrDefault()
             ?? throw new ArchiveException("Der Zielordner ist im Archiv nicht mehr vorhanden.")];
         if (carried.Any(s => s.Folder.AccountIdentity == identity && FolderTree.StartsWith(parent, s.Folder.Path)))
         {

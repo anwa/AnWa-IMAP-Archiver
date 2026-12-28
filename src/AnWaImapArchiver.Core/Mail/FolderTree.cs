@@ -3,10 +3,12 @@ namespace AnWaImapArchiver.Core.Mail;
 /// <summary>Order of the folders in a tree: the inbox with its subfolders first, and every folder right below its parent.</summary>
 public static class FolderTree
 {
+    public static IComparer<IReadOnlyList<string>> PathOrder { get; } = Comparer<IReadOnlyList<string>>.Create(Compare);
+
     public static IReadOnlyList<MailFolder> Sort(IEnumerable<MailFolder> folders)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        return [.. folders.OrderByDescending(f => f.Path[0].Equals("INBOX", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Path, Comparer<IReadOnlyList<string>>.Create(Compare))];
+        return [.. folders.OrderByDescending(f => f.Path[0].Equals("INBOX", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Path, PathOrder)];
     }
 
     /// <summary>True when the full name of a folder contains every word of a filter; an empty filter shows all folders.</summary>

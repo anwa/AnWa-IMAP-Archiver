@@ -61,6 +61,7 @@ public partial class App : Application
         builder.Services.AddSingleton<ISettingsService, SettingsService>();
         builder.Services.AddSingleton<ICredentialStore, WindowsCredentialStore>();
         builder.Services.AddSingleton<AccountStore>();
+        builder.Services.AddSingleton<StructureStore>();
         builder.Services.AddSingleton<IMailConnector, ImapConnector>();
         builder.Services.AddSingleton<ServerDeletion>();
         builder.Services.AddSingleton<ServerMove>();

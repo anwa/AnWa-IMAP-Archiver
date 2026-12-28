@@ -30,6 +30,13 @@
                 <materialDesign:PackIcon Kind="ShieldCheckOutline" Width="22" Height="22" />
             </Button>
             <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
+                    Click="OnStructureClick"
+                    IsEnabled="{Binding IsIdle}"
+                    ToolTip="Ordnerstruktur planen und mit Konten und Archiv abgleichen"
+                    AutomationProperties.Name="Ordnerstruktur">
+                <materialDesign:PackIcon Kind="FileTreeOutline" Width="22" Height="22" />
+            </Button>
+            <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
                     Click="OnThunderbirdClick"
                     IsEnabled="{Binding IsIdle}"
                     ToolTip="Thunderbird aufräumen: gelöschte Mails und graue Ordner entfernen"
