@@ -64,7 +64,7 @@ Each milestone is implemented on its own branch and merged into `main` when the 
 
 ## M10 – Rules (v0.10.0)
 
-Goal (user decision, 2026-12-28): the best possible program to filter, sort and archive mails. The rules follow what is useful, not what Thunderbird or another mail program can express; an export there is an extra that reports what it cannot carry over. The graphical editor is a complete view for branched flows, not a preview.
+Goal (user decision, 2026-12-28): the best possible program to filter, sort and archive mails. The rules follow what is useful, not what Thunderbird or another mail program can express; an export there is an extra that reports what it cannot carry over. The graphical editor is a complete view for branched flows, not a preview. The draft is in `docs/RULES.md`.
 
 - [ ] Rules with nested conditions (and, or, not) on sender, recipient, subject, text, any header, attachment, size, age and state
 - [ ] Actions on the server: move, copy, flag, archive, trash; in the archive: move. All of them use the existing safe code
