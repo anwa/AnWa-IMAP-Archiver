@@ -125,45 +125,6 @@ public static partial class RuleGraph
         KeepLoose(rule, [.. InputsOf(condition) ?? []]);
     }
 
-    /// <summary>
-    /// Connects a new, loose condition with the block next to it: with a free input, as one more input of the same "and" or
-    /// "or", and a new group between the block and what is connected there. Otherwise it stays loose.
-    /// </summary>
-    public static void Insert(Rule rule, RuleNode? beside, RuleCondition condition)
-    {
-        ArgumentNullException.ThrowIfNull(rule);
-        ArgumentNullException.ThrowIfNull(condition);
-        if (InputsOf(beside) is { } inputs && (inputs.Count == 0 || !HasOneInput(beside)))
-        {
-            Connect(rule, condition, beside!);
-        }
-        else if (condition is RuleGroup group && beside is RuleCondition or RuleBranch)
-        {
-            RuleCondition before = beside as RuleCondition ?? ((RuleBranch)beside).Condition.Items[0];
-            foreach (RuleNode target in beside is RuleBranch ? [beside] : TargetsOf(rule, before))
-            {
-                List<RuleCondition> list = InputsOf(target)!;
-                list[list.IndexOf(before)] = group;
-            }
-
-            group.Items.Add(before);
-            KeepLoose(rule);
-
-            // What comes before moves on, so that the new block has room.
-            Forget(before);
-        }
-        else if (beside is RuleCheck check && TargetsOf(rule, check).FirstOrDefault(t => !HasOneInput(t)) is { } parent)
-        {
-            Connect(rule, condition, parent);
-        }
-
-        static void Forget(RuleCondition condition)
-        {
-            (condition.X, condition.Y) = (null, null);
-            InputsOf(condition)?.ForEach(Forget);
-        }
-    }
-
     private static bool IsInside(RuleCondition condition, RuleCondition outer) => condition == outer || (InputsOf(outer) ?? []).Any(c => IsInside(condition, c));
 
     /// <summary>Keeps conditions that no block uses any more as loose ones, and only those.</summary>

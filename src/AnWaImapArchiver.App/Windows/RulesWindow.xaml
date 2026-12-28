@@ -27,8 +27,8 @@
 
         <Grid x:Name="ContentPanel" Margin="{StaticResource AnWaSoft.Padding.Dialog}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
-                <ColumnDefinition Width="24" />
+                <ColumnDefinition x:Name="ListColumn" Width="300" />
+                <ColumnDefinition x:Name="ListGap" Width="24" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -92,7 +92,7 @@
                     <TabItem x:Name="GraphTab" Header="Grafisch">
                         <DockPanel Margin="0,12,0,0">
                             <TextBlock x:Name="GraphProblemText" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.StatusText}" aw:StatusAssist.Kind="Warning" />
-                            <controls:RuleGraphView x:Name="GraphView" />
+                            <controls:RuleGraphView x:Name="GraphView" ExpandedChanged="OnGraphExpanded" />
                         </DockPanel>
                     </TabItem>
                     <TabItem x:Name="PlanTab" Header="Probelauf">

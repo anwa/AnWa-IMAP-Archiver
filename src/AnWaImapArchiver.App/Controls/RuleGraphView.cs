@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -47,22 +48,25 @@ internal sealed class RuleBlock : ContentControl
 
 /// <summary>
 /// A rule as connected blocks: the way of the mail, and the conditions with their results. Blocks are added from the palette, moved with the mouse or the arrow keys and connected
-/// by dragging from an output to a block, or with the fields next to the graph.
+/// by dragging from an output to a block, or with the fields next to the graph. A selected line or port is the place for
+/// the next block.
 /// </summary>
 public sealed class RuleGraphView : UserControl
 {
-    private const double MinZoom = 0.4;
-    private const double MaxZoom = 1.6;
+    private const double MinZoom = 0.3;
+    private const double MaxZoom = 2.5;
     private const double PortSize = 16;
 
     /// <summary>Lines meet a block at the same height, however tall it is.</summary>
     private const double PortHeight = 44;
 
-    private readonly Canvas _canvas = new() { Background = Brushes.Transparent, AllowDrop = true, Focusable = false };
+    private readonly Canvas _canvas = new() { Background = Brushes.Transparent, AllowDrop = true, Focusable = true, FocusVisualStyle = null };
     private readonly ScaleTransform _zoom = new(1, 1);
     private readonly ScrollViewer _scroll;
     private readonly StackPanel _details = new() { Margin = new Thickness(16, 0, 8, 0) };
     private readonly WrapPanel _palette = new();
+    private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
+    private readonly Slider _zoomSlider = new() { Minimum = MinZoom, Maximum = MaxZoom, Value = 1, Width = 110, VerticalAlignment = VerticalAlignment.Center, Focusable = true, SmallChange = 0.1, LargeChange = 0.25, ToolTip = "Zoom, auch mit dem Mausrad" };
     private readonly TextBlock _zoomText = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 44, TextAlignment = TextAlignment.Center };
     private readonly DockPanel _wayBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8) };
     private readonly TextBlock _wayText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
@@ -72,9 +76,31 @@ public sealed class RuleGraphView : UserControl
     private RuleEditor? _editor;
     private Action? _changed;
     private Action? _moved;
-    private RuleNode? _selected;
-    private bool _hasSelection;
+
+    /// <summary>The selected blocks; null is the source.</summary>
+    private readonly List<RuleNode?> _blocks = [];
+
+    /// <summary>The selected line or port. Blocks and an anchor are never selected together.</summary>
+    private RuleAnchor? _anchor;
+
+    /// <summary>The results of a mail from the dry run.</summary>
+    private Dictionary<string, bool?>? _mailWay;
+
+    /// <summary>The results that are shown: of a mail, or of trying out.</summary>
     private Dictionary<string, bool?>? _way;
+
+    /// <summary>What the user has chosen for the tests while trying out; the others are "no".</summary>
+    private readonly Dictionary<string, bool> _tried = [];
+    private bool _isTrying = true;
+
+    private RuleNode? _selected => _blocks is [var only] ? only : null;
+
+    private bool _hasSelection => _blocks.Count == 1;
+
+    /// <summary>True when the graph is to have all the room.</summary>
+    public bool IsExpanded { get; private set; }
+
+    public event EventHandler? ExpandedChanged;
 
     public RuleGraphView()
     {
@@ -84,13 +110,9 @@ public sealed class RuleGraphView : UserControl
         _canvas.VerticalAlignment = VerticalAlignment.Top;
         _scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = _canvas };
         _scroll.PreviewMouseWheel += OnWheel;
-        _canvas.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.Source == _canvas)
-            {
-                Select(null, false);
-            }
-        };
+        _scroll.SizeChanged += (_, _) => FillView();
+        LetSelectArea();
+        LetPan();
         _canvas.DragOver += (_, e) =>
         {
             e.Effects = e.Data.GetDataPresent(typeof(string)) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -100,7 +122,7 @@ public sealed class RuleGraphView : UserControl
         {
             if (e.Data.GetData(typeof(string)) is string name)
             {
-                Add(name, e.GetPosition(_canvas));
+                Add(name, e.GetPosition(_canvas), (e.OriginalSource as FrameworkElement)?.Tag as RuleAnchor);
             }
         };
 
@@ -108,15 +130,27 @@ public sealed class RuleGraphView : UserControl
         frame.SetResourceReference(Border.BorderBrushProperty, "MaterialDesign.Brush.Separator.Background");
         frame.SetResourceReference(Border.BackgroundProperty, "AnWaSoft.Brush.PanelBackground");
         var details = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = _details };
-        var grid = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = new GridLength(350) } } };
-        Grid.SetColumn(details, 1);
+        var grid = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = new GridLength(350), MinWidth = 200 } } };
+        var splitter = new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent, Focusable = false, ToolTip = "Ziehen ändert die Breite der Fläche" };
+        Grid.SetColumn(splitter, 1);
+        Grid.SetColumn(details, 2);
         grid.Children.Add(frame);
+        grid.Children.Add(splitter);
         grid.Children.Add(details);
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        tools.Children.Add(Tool(PackIconKind.MagnifyMinusOutline, "Verkleinern (Strg und Mausrad)", () => Zoom(_zoom.ScaleX - 0.1)));
+        tools.Children.Add(Tool(PackIconKind.MagnifyMinusOutline, "Verkleinern (Mausrad)", () => Zoom(_zoom.ScaleX - 0.1)));
+        AutomationProperties.SetName(_zoomSlider, "Zoom");
+        _zoomSlider.ValueChanged += (_, e) =>
+        {
+            if (Math.Abs(e.NewValue - _zoom.ScaleX) > 0.001)
+            {
+                Zoom(e.NewValue);
+            }
+        };
+        tools.Children.Add(_zoomSlider);
+        tools.Children.Add(Tool(PackIconKind.MagnifyPlusOutline, "Vergrößern (Mausrad)", () => Zoom(_zoom.ScaleX + 0.1)));
         tools.Children.Add(_zoomText);
-        tools.Children.Add(Tool(PackIconKind.MagnifyPlusOutline, "Vergrößern (Strg und Mausrad)", () => Zoom(_zoom.ScaleX + 0.1)));
         tools.Children.Add(Tool(PackIconKind.FitToPageOutline, "Alles zeigen", () => Fit(MinZoom)));
         tools.Children.Add(Tool(PackIconKind.AutoFix, "Bausteine ordnen", () =>
         {
@@ -124,8 +158,21 @@ public sealed class RuleGraphView : UserControl
             Draw();
             _moved?.Invoke();
         }));
+        tools.Children.Add(Switch(PackIconKind.SourceBranchCheck, "Ja und Nein ausprobieren", true, on =>
+        {
+            _isTrying = on;
+            Draw();
+            ShowDetails();
+        }));
+        tools.Children.Add(Switch(PackIconKind.ArrowExpandAll, "Große Fläche: Liste der Regeln ausblenden", false, on =>
+        {
+            IsExpanded = on;
+            ExpandedChanged?.Invoke(this, EventArgs.Empty);
+        }));
         DockPanel.SetDock(tools, Dock.Right);
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { tools, _palette } };
+        DockPanel.SetDock(_palette, Dock.Top);
+        _hint.SetResourceReference(StyleProperty, "AnWaSoft.Text.Muted");
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { _palette, tools, _hint } };
 
         var close = Tool(PackIconKind.Close, "Weg ausblenden", () => ShowWay(null, string.Empty));
         DockPanel.SetDock(close, Dock.Right);
@@ -148,30 +195,48 @@ public sealed class RuleGraphView : UserControl
         (_rule, _editor, _changed, _moved) = (rule, editor, changed, moved);
         if (isOther)
         {
-            (_selected, _hasSelection, _way) = (null, rule is not null, null);
+            (_anchor, _mailWay) = (null, null);
+            _tried.Clear();
+            _blocks.Clear();
+            if (rule is not null)
+            {
+                _blocks.Add(null);
+            }
+
             _wayBar.Visibility = Visibility.Collapsed;
             _scroll.ScrollToHome();
         }
-        else if (_selected is not null)
+        else if (rule is not null)
         {
-            // The block may be gone.
-            _selected = rule is null ? null : RuleGraph.AllNodes(rule).FirstOrDefault(n => n.Id == _selected.Id);
+            // Blocks and connections may be gone.
+            RuleNode[] nodes = [.. RuleGraph.AllNodes(rule)];
+            _blocks.RemoveAll(b => b is not null && !nodes.Contains(b));
+            bool isThere = _anchor switch
+            {
+                LinkAnchor link => RuleGraph.GetLinks(rule).Contains(link.Link),
+                ResultAnchor link => RuleGraph.GetConditionLinks(rule).Contains(link.Link),
+                OutputAnchor output => (output.Block is null || nodes.Contains(output.Block)) && RuleGraph.PortsOf(output.Block).Contains(output.Port),
+                InputAnchor input => nodes.Contains(input.Block),
+                _ => false,
+            };
+            _anchor = isThere ? _anchor : null;
         }
 
         ShowPalette();
         Draw();
         ShowDetails();
+        ShowHint(null);
         if (isOther)
         {
             // The size of the view is known after the layout. Very small blocks would not be readable.
-            Dispatcher.BeginInvoke(() => Fit(0.6), System.Windows.Threading.DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(() => Fit(0.85), System.Windows.Threading.DispatcherPriority.Loaded);
         }
     }
 
     /// <summary>Marks the way of a mail through the rule, or removes the marks.</summary>
     public void ShowWay(RuleDecision? decision, string text)
     {
-        _way = decision?.Results.Concat(decision.Visits.Select(v => KeyValuePair.Create(v.StepId, v.Result))).DistinctBy(p => p.Key).ToDictionary(p => p.Key, p => p.Value);
+        _mailWay = decision?.Results.Concat(decision.Visits.Select(v => KeyValuePair.Create(v.StepId, v.Result))).DistinctBy(p => p.Key).ToDictionary(p => p.Key, p => p.Value);
         _wayText.Text = text;
         _wayBar.Visibility = decision is null ? Visibility.Collapsed : Visibility.Visible;
         Draw();
@@ -201,8 +266,13 @@ public sealed class RuleGraphView : UserControl
                 nameof(RuleCheck) => "Bedingung",
                 _ => Enum.TryParse(name, out RuleGroupMode mode) ? RuleText.BlockName(mode) : RuleText.Name(Enum.Parse<RuleActionKind>(name)),
             };
-            Button button = RuleEditor.Command("+ " + title, () => Add(name, null));
-            button.ToolTip = "Anklicken fügt den Baustein nach dem ausgewählten ein. Er lässt sich auch in die Fläche ziehen.";
+            Button button = RuleEditor.Command("+ " + title, () => Add(name, null, null));
+            button.Tag = name;
+            button.ToolTip = "Anklicken fügt den Baustein an der ausgewählten Stelle ein. Er lässt sich auch in die Fläche oder auf eine Linie ziehen.";
+            button.MouseEnter += (_, _) => ShowHint(name);
+            button.MouseLeave += (_, _) => ShowHint(null);
+            button.GotKeyboardFocus += (_, _) => ShowHint(name);
+            button.LostKeyboardFocus += (_, _) => ShowHint(null);
             Point start = default;
             button.PreviewMouseLeftButtonDown += (_, e) => start = e.GetPosition(this);
             button.PreviewMouseMove += (_, e) =>
@@ -217,66 +287,110 @@ public sealed class RuleGraphView : UserControl
         }
     }
 
-    private void Add(string name, Point? place)
+    private static RuleNode? Create(string name) => name switch
     {
-        if (_rule is not { } rule)
+        nameof(RuleBranch) => new RuleBranch(),
+        nameof(RuleCheck) => new RuleCheck { Property = RuleProperty.Subject },
+        _ => Enum.TryParse(name, out RuleGroupMode mode) ? new RuleGroup { Mode = mode } : Enum.TryParse(name, out RuleActionKind kind) ? new RuleAction { Kind = kind } : null,
+    };
+
+    /// <summary>The place for a new block: the selected line, port or block. The first step goes to the source.</summary>
+    private RuleAnchor? AnchorFor(RuleNode node) => _anchor
+        ?? (_hasSelection ? new BlockAnchor(_selected) : node is RuleStep && _rule is { Steps.Count: 0 } ? new BlockAnchor(null) : null);
+
+    /// <summary>Adds a block at the selected place, or with <paramref name="place"/> where it was dropped.</summary>
+    private void Add(string name, Point? place, RuleAnchor? dropped)
+    {
+        if (_rule is not { } rule || Create(name) is not { } node)
         {
             return;
-        }
-
-        RuleNode? node = name switch
-        {
-            nameof(RuleBranch) => new RuleBranch(),
-            nameof(RuleCheck) => new RuleCheck { Property = RuleProperty.Subject },
-            _ => Enum.TryParse(name, out RuleGroupMode mode) ? new RuleGroup { Mode = mode } : Enum.TryParse(name, out RuleActionKind kind) ? new RuleAction { Kind = kind } : null,
-        };
-        if (node is null)
-        {
-            return;
-        }
-
-        if (place is { } point)
-        {
-            BlockSize size = RuleGraph.SizeFor(node);
-            (node.X, node.Y) = (Math.Max(0, point.X - (size.Width / 2)), Math.Max(0, point.Y - (size.Height / 2)));
         }
 
         if (node is RuleCondition condition)
         {
             RuleGraph.Add(rule, condition);
-            if (place is null && _hasSelection)
-            {
-                RuleGraph.Insert(rule, _selected, condition);
-            }
         }
-        else if (node is RuleStep step)
+        else
         {
-            RuleGraph.Add(rule, step);
-
-            // Next to a condition it is not clear where the step belongs.
-            if (place is null && (rule.Steps.Count == 0 || (_hasSelection && _selected is not RuleCondition)))
-            {
-                RuleGraph.Insert(rule, _hasSelection ? _selected as RuleStep : null, step);
-            }
+            RuleGraph.Add(rule, (RuleStep)node);
         }
 
+        if (RuleGraph.PlanInsertion(rule, place is null ? AnchorFor(node) : dropped, node) is { } plan)
+        {
+            plan.Connect();
+        }
+        else if (place is { } point)
+        {
+            BlockSize size = RuleGraph.SizeFor(node);
+            (node.X, node.Y) = (Math.Max(0, point.X - (size.Width / 2)), Math.Max(0, point.Y - (size.Height / 2)));
+        }
+
+        // The keyboard goes to the graph, so that Del and the arrows work for the new block.
+        _canvas.Focus();
         Select(node, true, draw: false);
         _changed?.Invoke();
     }
 
-    private void Remove(RuleNode node)
+    /// <summary>Says where the next block goes. Buttons whose block does not fit there are paler.</summary>
+    private void ShowHint(string? name)
     {
-        if (node is RuleCondition condition)
+        if (_rule is not { } rule)
         {
-            RuleGraph.Remove(_rule!, condition);
+            _hint.Text = string.Empty;
+            return;
         }
-        else
+
+        foreach (Button button in _palette.Children.OfType<Button>())
         {
-            RuleGraph.Remove(_rule!, (RuleStep)node);
+            button.Opacity = Create((string)button.Tag) is { } sample && RuleGraph.PlanInsertion(rule, AnchorFor(sample), sample) is not null ? 1 : 0.5;
+        }
+
+        if (name is not null && Create(name) is { } node)
+        {
+            string title = RuleGraph.NameOf(node is RuleCheck ? null : node);
+            title = node is RuleCheck ? "„Bedingung“" : title;
+            _hint.Text = RuleGraph.PlanInsertion(rule, AnchorFor(node), node) is { } plan ? $"{title} kommt {plan.Where}."
+                : AnchorFor(node) is null ? $"{title} wird nicht verbunden, weil keine Stelle ausgewählt ist."
+                : $"{title} passt an die ausgewählte Stelle nicht und wird nicht verbunden.";
+            return;
+        }
+
+        _hint.Text = _anchor switch
+        {
+            LinkAnchor { Link: var l } => $"Verbindung von {RuleGraph.NameOf(l.From)} zu {RuleGraph.NameOf(l.To)}: Ein neuer Baustein kommt dazwischen, Entf löscht sie.",
+            ResultAnchor { Link: var l } => $"Verbindung von {RuleGraph.NameOf(l.From)} zu {RuleGraph.NameOf(l.To)}: „UND“, „ODER“ oder „NICHT“ kommt dazwischen, Entf löscht sie.",
+            OutputAnchor output => $"Ausgang von {RuleGraph.NameOf(output.Block)}: Ein neuer Baustein wird hier angeschlossen.",
+            InputAnchor input => $"Eingang von {RuleGraph.NameOf(input.Block)}: Ein neuer Baustein wird hier angeschlossen.",
+            _ => _blocks.Count switch
+            {
+                0 => "Wähle eine Linie, einen Anschluss oder einen Baustein aus, um dort einzufügen.",
+                1 => $"{RuleGraph.NameOf(_selected)} ist ausgewählt. Zeige auf einen Knopf, um zu sehen, wohin der neue Baustein kommt.",
+                var count => $"{count} Bausteine ausgewählt: Ziehen verschiebt sie gemeinsam, Entf löscht sie.",
+            },
+        };
+    }
+
+    /// <summary>Deletes the selected line or the selected blocks; the source stays.</summary>
+    private bool RemoveSelection()
+    {
+        switch (_anchor)
+        {
+            case LinkAnchor link:
+                RuleGraph.Detach(_rule!, link.Link.To);
+                break;
+            case ResultAnchor link:
+                RuleGraph.Disconnect(_rule!, link.Link.From, link.Link.To);
+                break;
+            case null when _blocks.Any(b => b is not null):
+                RuleGraph.RemoveAll(_rule!, _blocks.OfType<RuleNode>());
+                break;
+            default:
+                return false;
         }
 
         Select(null, false, draw: false);
         _changed?.Invoke();
+        return true;
     }
 
     private void Connect(RuleStep? from, RulePort port, RuleStep? to)
@@ -328,51 +442,208 @@ public sealed class RuleGraphView : UserControl
 
     private void Select(RuleNode? node, bool selected, bool draw = true)
     {
-        (_selected, _hasSelection) = (node, selected);
+        _anchor = null;
+        _blocks.Clear();
+        if (selected)
+        {
+            _blocks.Add(node);
+        }
+
         if (draw)
         {
-            foreach (RuleBlock block in _ports.Keys)
-            {
-                Frame(block);
-            }
-
-            ShowDetails();
+            ShowSelection();
         }
+    }
+
+    /// <summary>Selects a line or a port as the place for the next block.</summary>
+    private void Select(RuleAnchor anchor)
+    {
+        _blocks.Clear();
+        _anchor = anchor;
+        _canvas.Focus();
+        ShowSelection();
+    }
+
+    private void SelectBlocks(IEnumerable<RuleNode?> nodes)
+    {
+        RuleNode?[] chosen = [.. nodes.Distinct()];
+        _anchor = null;
+        _blocks.Clear();
+        _blocks.AddRange(chosen);
+        ShowSelection();
+    }
+
+    private void ShowSelection()
+    {
+        foreach (RuleBlock block in _ports.Keys)
+        {
+            Frame(block);
+        }
+
+        if (_ports.Count > 0)
+        {
+            DrawLines();
+        }
+
+        ShowDetails();
+        ShowHint(null);
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.OriginalSource is not RuleBlock block || _rule is null)
+        // Fields and lists keep their keys.
+        if (_rule is null || e.OriginalSource is TextBoxBase or ComboBox or ComboBoxItem or Slider)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Delete)
+        {
+            e.Handled = RemoveSelection();
+            return;
+        }
+
+        var block = e.OriginalSource as RuleBlock;
+        if (block is null && e.OriginalSource != _canvas)
         {
             return;
         }
 
         (double x, double y) = e.Key switch { Key.Left => (-10, 0), Key.Right => (10, 0), Key.Up => (0, -10), Key.Down => (0, 10), _ => (0.0, 0.0) };
-        if (e.Key == Key.Delete && block.Node is { } node)
+        if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            Remove(node);
+            SelectBlocks(_ports.Keys.Select(b => b.Node));
             e.Handled = true;
         }
-        else if (e.Key is Key.Enter or Key.Space)
+        else if (e.Key == Key.Escape && (_blocks.Count > 0 || _anchor is not null))
         {
-            block.Select();
+            Select(null, false);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Enter or Key.Space && block is not null)
+        {
+            if (Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                Toggle(block.Node);
+            }
+            else
+            {
+                block.Select();
+            }
+
             e.Handled = true;
         }
         else if ((x, y) != (0, 0))
         {
-            if (Keyboard.Modifiers == ModifierKeys.Shift)
+            if (Keyboard.Modifiers == ModifierKeys.Shift && block is not null)
             {
                 Resize(block, block.Width + x, block.Height + y);
                 EndResize(block.Node);
             }
             else
             {
-                MoveTo(block, Canvas.GetLeft(block) + x, Canvas.GetTop(block) + y);
+                Move(block is null || _blocks.Contains(block.Node) ? PlacesOf(_blocks) : PlacesOf([block.Node]), new Vector(x, y));
                 _moved?.Invoke();
             }
 
             e.Handled = true;
         }
+    }
+
+    private void Toggle(RuleNode? node) => SelectBlocks(_blocks.Contains(node) ? _blocks.Where(b => b != node) : _blocks.Append(node));
+
+    /// <summary>Dragging over an empty place selects the blocks in the frame; with Ctrl they are added.</summary>
+    private void LetSelectArea()
+    {
+        Point? start = null;
+        Rectangle? band = null;
+        _canvas.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource != _canvas)
+            {
+                return;
+            }
+
+            _canvas.Focus();
+            start = e.GetPosition(_canvas);
+            band = new Rectangle { StrokeThickness = 1.5, StrokeDashArray = [4, 2], IsHitTestVisible = false };
+            band.SetResourceReference(Shape.StrokeProperty, "AnWaSoft.Brush.Accent");
+            Panel.SetZIndex(band, 3);
+            _canvas.Children.Add(band);
+            _canvas.CaptureMouse();
+            e.Handled = true;
+        };
+        _canvas.MouseMove += (_, e) =>
+        {
+            if (start is { } from && band is not null)
+            {
+                var area = new Rect(from, e.GetPosition(_canvas));
+                Canvas.SetLeft(band, area.X);
+                Canvas.SetTop(band, area.Y);
+                (band.Width, band.Height) = (area.Width, area.Height);
+            }
+        };
+        _canvas.MouseLeftButtonUp += (_, e) =>
+        {
+            if (start is not { } from || !_canvas.IsMouseCaptured)
+            {
+                return;
+            }
+
+            var area = new Rect(from, e.GetPosition(_canvas));
+            _canvas.ReleaseMouseCapture();
+            IEnumerable<RuleNode?> before = Keyboard.Modifiers == ModifierKeys.Control ? _blocks : [];
+            SelectBlocks(area.Width + area.Height < 6 ? before : before.Concat(_ports.Keys.Where(b => area.IntersectsWith(new Rect(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height))).Select(b => b.Node)));
+        };
+        _canvas.LostMouseCapture += (_, e) =>
+        {
+            if (e.OriginalSource == _canvas)
+            {
+                _canvas.Children.Remove(band);
+                (start, band) = (null, null);
+            }
+        };
+    }
+
+    /// <summary>The right or the middle mouse button moves the visible part.</summary>
+    private void LetPan()
+    {
+        Point? start = null;
+        double x = 0, y = 0;
+        _scroll.PreviewMouseDown += (_, e) =>
+        {
+            if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+            {
+                (start, x, y) = (e.GetPosition(_scroll), _scroll.HorizontalOffset, _scroll.VerticalOffset);
+                _scroll.CaptureMouse();
+                _scroll.Cursor = Cursors.ScrollAll;
+                e.Handled = true;
+            }
+        };
+        _scroll.PreviewMouseMove += (_, e) =>
+        {
+            if (start is { } from)
+            {
+                Vector way = e.GetPosition(_scroll) - from;
+                _scroll.ScrollToHorizontalOffset(x - way.X);
+                _scroll.ScrollToVerticalOffset(y - way.Y);
+            }
+        };
+        _scroll.PreviewMouseUp += (_, e) =>
+        {
+            if (start is not null && e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+            {
+                _scroll.ReleaseMouseCapture();
+            }
+        };
+        _scroll.LostMouseCapture += (_, e) =>
+        {
+            if (e.OriginalSource == _scroll)
+            {
+                start = null;
+                _scroll.Cursor = null;
+            }
+        };
     }
 
     #endregion
@@ -381,6 +652,7 @@ public sealed class RuleGraphView : UserControl
 
     private void Draw()
     {
+        bool hadFocus = _canvas.IsKeyboardFocusWithin;
         _canvas.Children.Clear();
         _lines.Clear();
         _ports.Clear();
@@ -391,6 +663,7 @@ public sealed class RuleGraphView : UserControl
 
         // The size of a block follows from its text, and the places depend on the sizes.
         RuleGraph.Normalize(rule);
+        _way = _mailWay ?? (_isTrying ? TryOut(rule) : null);
         AddBlock(null);
         foreach (RuleNode node in RuleGraph.AllNodes(rule))
         {
@@ -404,7 +677,27 @@ public sealed class RuleGraphView : UserControl
         }
 
         DrawLines();
+        if (hadFocus)
+        {
+            // The keyboard stays in the graph, so that Del works for what is selected next.
+            (_ports.Keys.FirstOrDefault(b => _hasSelection && b.Node == _selected) ?? (UIElement)_canvas).Focus();
+        }
     }
+
+    /// <summary>The results of all conditions with what the user has chosen for the tests, and the way that follows.</summary>
+    private Dictionary<string, bool?> TryOut(Rule rule)
+    {
+        RuleWalk walk = RuleEvaluator.Try(rule, c => _tried.GetValueOrDefault(c.Id));
+        var way = new Dictionary<string, bool?>(walk.Results);
+        foreach (RuleVisit visit in walk.Visits)
+        {
+            way[visit.StepId] = visit.Result;
+        }
+
+        return way;
+    }
+
+    private bool IsTrying => _mailWay is null && _way is not null;
 
     private BlockSize SizeOf(RuleNode? node) => _ports.Keys.FirstOrDefault(b => b.Node == node) is { } block ? new BlockSize(block.Width, block.Height) : RuleGraph.SizeFor(node);
 
@@ -419,7 +712,7 @@ public sealed class RuleGraphView : UserControl
             RuleAction action => ("AKTION", RuleText.Describe(action, _editor!.AccountName), "AnWaSoft.Brush.Status.Ok"),
             _ => throw new InvalidOperationException("Unknown block."),
         };
-        var label = new TextBlock { Text = node is RuleCondition && _way?.TryGetValue(node.Id, out bool? result) == true ? $"{title}: {(result switch { true => "ja", false => "nein", _ => "unklar" }).ToUpperInvariant()}" : title };
+        var label = new TextBlock { Text = title };
         label.SetResourceReference(StyleProperty, "AnWaSoft.Text.SectionLabel");
         var body = new TextBlock { Text = node is RuleBranch ? "Bedingung erfüllt?" : text, TextWrapping = TextWrapping.Wrap, FontWeight = node is RuleGroup ? FontWeights.Bold : FontWeights.Normal };
         var stripe = new Border { Height = 4, CornerRadius = new CornerRadius(6, 6, 0, 0) };
@@ -444,6 +737,11 @@ public sealed class RuleGraphView : UserControl
         Panel.SetZIndex(block, 1);
         _canvas.Children.Add(block);
         ((Grid)block.Content).Children.Add(CreateGrip(block));
+        if (node is RuleCondition or RuleBranch && _way?.TryGetValue(node.Id, out bool? result) == true)
+        {
+            ((Grid)block.Content).Children.Add(CreateBadge(block, result));
+        }
+
         block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         block.Height = Limit(node is null ? _rule!.Height : node.Height, Math.Ceiling(block.DesiredSize.Height), block.SmallestHeight);
 
@@ -459,6 +757,38 @@ public sealed class RuleGraphView : UserControl
     }
 
     private static double Limit(double? chosen, double automatic, double smallest) => chosen is { } size ? Math.Clamp(size, smallest, RuleBlock.MaxBlockSize) : automatic;
+
+    /// <summary>The result in the corner of a block. While trying out, a click on that of a test changes it.</summary>
+    private Border CreateBadge(RuleBlock block, bool? result)
+    {
+        string text = result switch { true => "ja", false => "nein", _ => "?" };
+        string brush = result switch { true => "AnWaSoft.Brush.Status.Ok", false => "AnWaSoft.Brush.Status.Error", _ => "AnWaSoft.Brush.Status.Warning" };
+        var word = new TextBlock { Text = text, FontWeight = FontWeights.Bold };
+        word.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        var badge = new Border { Child = word, Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(0, 7, 8, 0), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+        AutomationProperties.SetHelpText(block, $"Ergebnis: {text}");
+        if (IsTrying && block.Node is RuleCheck check)
+        {
+            badge.SetResourceReference(Border.BorderBrushProperty, brush);
+            badge.Background = Brushes.Transparent;
+            badge.Cursor = Cursors.Hand;
+            badge.ToolTip = "Zum Ausprobieren zwischen „ja“ und „nein“ umschalten";
+            badge.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                Switch(check);
+            };
+        }
+
+        return badge;
+    }
+
+    private void Switch(RuleCheck check)
+    {
+        _tried[check.Id] = !_tried.GetValueOrDefault(check.Id);
+        Draw();
+        ShowDetails();
+    }
 
     /// <summary>The corner that changes the size of a block; a double click goes back to the size of the text.</summary>
     private Border CreateGrip(RuleBlock block)
@@ -553,13 +883,15 @@ public sealed class RuleGraphView : UserControl
     {
         var dot = new Ellipse { StrokeThickness = 2 };
         dot.SetResourceReference(Shape.FillProperty, "MaterialDesign.Brush.Card.Background");
-        dot.SetResourceReference(Shape.StrokeProperty, "AnWaSoft.Brush.Primary");
-        var element = new Grid { Width = PortSize, Height = PortSize, Children = { dot }, Cursor = Cursors.Cross, Tag = port, Background = Brushes.Transparent, ToolTip = "Auf einen anderen Baustein ziehen, um ihn zu verbinden; ins Leere ziehen, um zu trennen" };
+        dot.SetResourceReference(Shape.StrokeProperty, port switch { RulePort.Yes => "AnWaSoft.Brush.Status.Ok", RulePort.No => "AnWaSoft.Brush.Status.Error", _ => "AnWaSoft.Brush.Primary" });
+        var element = new Grid { Width = PortSize, Height = PortSize, Children = { dot }, Cursor = Cursors.Cross, Tag = port, Background = Brushes.Transparent, ToolTip = "Auf einen anderen Baustein ziehen, um ihn zu verbinden; ins Leere ziehen, um zu trennen. Anklicken wählt den Anschluss für den nächsten Baustein aus." };
         Panel.SetZIndex(element, 2);
         _canvas.Children.Add(element);
         Path? line = null;
+        Point pressed = default;
         element.MouseLeftButtonDown += (_, e) =>
         {
+            pressed = e.GetPosition(_canvas);
             line = CreateLine(OutputOf(block, port), e.GetPosition(_canvas), true);
             _canvas.Children.Add(line);
             element.CaptureMouse();
@@ -586,6 +918,12 @@ public sealed class RuleGraphView : UserControl
 
             Point point = e.GetPosition(_canvas);
             element.ReleaseMouseCapture();
+            if ((point - pressed).Length < 4)
+            {
+                Select(new OutputAnchor(block.Node, port));
+                return;
+            }
+
             RuleBlock? target = _ports.Keys.LastOrDefault(b => new Rect(Canvas.GetLeft(b) - 12, Canvas.GetTop(b) - 12, b.Width + 24, b.Height + 24).Contains(point));
             if (block.Node is RuleCondition condition)
             {
@@ -602,53 +940,86 @@ public sealed class RuleGraphView : UserControl
         return element;
     }
 
+    /// <summary>A block is dragged alone or with the other selected ones. Ctrl or Shift adds it to the selection.</summary>
     private void LetMove(RuleBlock block)
     {
-        Point? grip = null;
+        Point? start = null;
         bool hasMoved = false;
+        List<(RuleBlock Block, Point Place)> places = [];
         block.MouseLeftButtonDown += (_, e) =>
         {
             block.Focus();
-            Select(block.Node, true);
-            grip = e.GetPosition(block);
-            hasMoved = false;
-            block.CaptureMouse();
             e.Handled = true;
+            if (Keyboard.Modifiers is ModifierKeys.Control or ModifierKeys.Shift)
+            {
+                Toggle(block.Node);
+                return;
+            }
+
+            if (!_blocks.Contains(block.Node))
+            {
+                Select(block.Node, true);
+            }
+
+            (start, hasMoved, places) = (e.GetPosition(_canvas), false, PlacesOf(_blocks));
+            block.CaptureMouse();
         };
         block.MouseMove += (_, e) =>
         {
-            Point point = e.GetPosition(_canvas);
-            if (grip is { } start && (hasMoved || (e.GetPosition(block) - start).Length > 3))
+            if (start is { } from && e.GetPosition(_canvas) - from is var way && (hasMoved || way.Length > 3))
             {
                 hasMoved = true;
-                MoveTo(block, point.X - start.X, point.Y - start.Y);
+                Move(places, way);
             }
         };
         block.LostMouseCapture += (_, _) =>
         {
-            grip = null;
+            start = null;
             if (hasMoved)
             {
                 hasMoved = false;
                 _moved?.Invoke();
             }
         };
-        block.MouseLeftButtonUp += (_, _) => block.ReleaseMouseCapture();
+        block.MouseLeftButtonUp += (_, _) =>
+        {
+            // A click on one of several selected blocks selects it alone.
+            bool isClick = start is not null && !hasMoved && _blocks.Count > 1;
+            block.ReleaseMouseCapture();
+            if (isClick)
+            {
+                Select(block.Node, true);
+            }
+        };
     }
 
-    private void MoveTo(RuleBlock block, double x, double y)
+    private List<(RuleBlock Block, Point Place)> PlacesOf(IEnumerable<RuleNode?> nodes) =>
+        [.. nodes.Select(n => _ports.Keys.First(b => b.Node == n)).Select(b => (b, new Point(Canvas.GetLeft(b), Canvas.GetTop(b))))];
+
+    /// <summary>Moves blocks from their places; at the edge all of them stop, so that they keep their distances.</summary>
+    private void Move(List<(RuleBlock Block, Point Place)> places, Vector way)
     {
-        (x, y) = (Math.Max(0, Math.Round(x)), Math.Max(0, Math.Round(y)));
-        if (block.Node is { } node)
+        if (places.Count == 0)
         {
-            (node.X, node.Y) = (x, y);
-        }
-        else
-        {
-            (_rule!.X, _rule.Y) = (x, y);
+            return;
         }
 
-        Place(block, x, y);
+        way = new Vector(Math.Max(way.X, -places.Min(p => p.Place.X)), Math.Max(way.Y, -places.Min(p => p.Place.Y)));
+        foreach ((RuleBlock block, Point place) in places)
+        {
+            (double x, double y) = (Math.Round(place.X + way.X), Math.Round(place.Y + way.Y));
+            if (block.Node is { } node)
+            {
+                (node.X, node.Y) = (x, y);
+            }
+            else
+            {
+                (_rule!.X, _rule.Y) = (x, y);
+            }
+
+            Place(block, x, y);
+        }
+
         DrawLines();
     }
 
@@ -673,40 +1044,40 @@ public sealed class RuleGraphView : UserControl
         foreach (RuleLink link in RuleGraph.GetLinks(_rule!))
         {
             RuleBlock from = _ports.Keys.First(b => b.Node == link.From), to = _ports.Keys.First(b => b.Node == link.To);
-            Point start = OutputOf(from, link.Port);
             bool isWay = _way is not null && _way.ContainsKey(link.To.Id);
-            Path line = CreateLine(start, new Point(Canvas.GetLeft(to), Canvas.GetTop(to) + PortHeight), isWay);
-            _lines.Add(line);
-            _canvas.Children.Add(line);
+            Path line = CreateLine(OutputOf(from, link.Port), new Point(Canvas.GetLeft(to), Canvas.GetTop(to) + PortHeight), isWay);
+            line.Opacity = _way is null || isWay ? 1 : 0.45;
+            AddLine(line, new LinkAnchor(link));
         }
 
         foreach (ConditionLink link in RuleGraph.GetConditionLinks(_rule!))
         {
             RuleBlock from = _ports.Keys.First(b => b.Node == link.From), to = _ports.Keys.First(b => b.Node == link.To);
             bool? result = null;
-            bool isWay = _way is not null && _way.ContainsKey(link.To.Id) && _way.TryGetValue(link.From.Id, out result);
-            Path line = CreateLine(OutputOf(from, RulePort.Result), InputOf(to), isWay, to.Node is RuleBranch);
+            bool isKnown = _way?.TryGetValue(link.From.Id, out result) == true && (IsTrying || _way.ContainsKey(link.To.Id));
+            Path line = CreateLine(OutputOf(from, RulePort.Result), InputOf(to), isKnown, to.Node is RuleBranch);
             line.StrokeDashArray = [3, 2];
-            if (isWay)
+            if (isKnown)
             {
+                line.StrokeThickness = 2.5;
                 line.SetResourceReference(Shape.StrokeProperty, result switch { true => "AnWaSoft.Brush.Status.Ok", false => "AnWaSoft.Brush.Status.Error", _ => "AnWaSoft.Brush.Status.Warning" });
             }
 
-            _lines.Add(line);
-            _canvas.Children.Add(line);
+            AddLine(line, new ResultAnchor(link));
         }
 
-        // Shows where a result can be connected.
-        foreach (RuleBlock block in _ports.Keys.Where(b => RuleGraph.InputsOf(b.Node) is not null))
+        // The inputs, where a new block can be connected.
+        foreach (RuleBlock block in _ports.Keys)
         {
-            Point input = InputOf(block);
-            var mark = new Rectangle { Width = 9, Height = 9, RenderTransform = new RotateTransform(45, 4.5, 4.5), IsHitTestVisible = false };
-            mark.SetResourceReference(Shape.FillProperty, "AnWaSoft.Brush.TextMuted");
-            Canvas.SetLeft(mark, input.X - 4.5);
-            Canvas.SetTop(mark, input.Y - 4.5);
-            Panel.SetZIndex(mark, 2);
-            _lines.Add(mark);
-            _canvas.Children.Add(mark);
+            if (block.Node is RuleStep step)
+            {
+                AddInput(new Point(Canvas.GetLeft(block), Canvas.GetTop(block) + PortHeight), new InputAnchor(step, false));
+            }
+
+            if (block.Node is { } node && RuleGraph.InputsOf(node) is not null)
+            {
+                AddInput(InputOf(block), new InputAnchor(node, true));
+            }
         }
 
         foreach (RuleBlock block in _ports.Keys.Where(b => b.Node is RuleBranch))
@@ -714,8 +1085,8 @@ public sealed class RuleGraphView : UserControl
             foreach (RulePort port in new[] { RulePort.Yes, RulePort.No })
             {
                 Point output = OutputOf(block, port);
-                var text = new TextBlock { Text = port == RulePort.Yes ? "ja" : "nein", IsHitTestVisible = false };
-                text.SetResourceReference(StyleProperty, "AnWaSoft.Text.Muted");
+                var text = new TextBlock { Text = port == RulePort.Yes ? "ja" : "nein", FontWeight = FontWeights.Bold, IsHitTestVisible = false };
+                text.SetResourceReference(TextBlock.ForegroundProperty, port == RulePort.Yes ? "AnWaSoft.Brush.Status.Ok" : "AnWaSoft.Brush.Status.Error");
                 Canvas.SetLeft(text, output.X + 11);
                 Canvas.SetTop(text, output.Y - 19);
                 _lines.Add(text);
@@ -723,6 +1094,45 @@ public sealed class RuleGraphView : UserControl
             }
         }
     }
+
+    /// <summary>Draws a connection and a wide invisible line above it, so that it is easy to hit.</summary>
+    private void AddLine(Path line, RuleAnchor anchor)
+    {
+        if (anchor == _anchor)
+        {
+            line.StrokeThickness = 5;
+            line.Opacity = 1;
+            line.SetResourceReference(Shape.StrokeProperty, "AnWaSoft.Brush.Accent");
+        }
+
+        var area = new Path { Data = line.Data, Stroke = Brushes.Transparent, StrokeThickness = 16, Cursor = Cursors.Hand, Tag = anchor, AllowDrop = true, ToolTip = "Anklicken wählt die Verbindung aus: Neue Bausteine kommen dazwischen, Entf löscht sie" };
+        LetSelect(area, anchor);
+        _lines.Add(line);
+        _lines.Add(area);
+        _canvas.Children.Add(line);
+        _canvas.Children.Add(area);
+    }
+
+    private void AddInput(Point place, InputAnchor anchor)
+    {
+        bool isSelected = anchor == _anchor;
+        double size = isSelected ? 13 : 9;
+        var mark = new Rectangle { Width = size, Height = size, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(45) };
+        mark.SetResourceReference(Shape.FillProperty, isSelected ? "AnWaSoft.Brush.Accent" : "AnWaSoft.Brush.TextMuted");
+        var element = new Grid { Width = PortSize + 4, Height = PortSize + 4, Background = Brushes.Transparent, Children = { mark }, Cursor = Cursors.Hand, Tag = anchor, ToolTip = "Anklicken wählt den Anschluss für den nächsten Baustein aus" };
+        LetSelect(element, anchor);
+        Canvas.SetLeft(element, place.X - (element.Width / 2));
+        Canvas.SetTop(element, place.Y - (element.Height / 2));
+        Panel.SetZIndex(element, 2);
+        _lines.Add(element);
+        _canvas.Children.Add(element);
+    }
+
+    private void LetSelect(UIElement element, RuleAnchor anchor) => element.MouseLeftButtonDown += (_, e) =>
+    {
+        e.Handled = true;
+        Select(anchor);
+    };
 
     private static Path CreateLine(Point from, Point to, bool strong, bool fromBelow = false)
     {
@@ -748,15 +1158,27 @@ public sealed class RuleGraphView : UserControl
 
     private void Frame(RuleBlock block)
     {
+        if (!_ports.TryGetValue(block, out var ports))
+        {
+            // A block that was just replaced loses the keyboard after it is gone.
+            return;
+        }
+
         var border = (Border)((Grid)block.Content).Children[0];
-        bool isSelected = _hasSelection && block.Node == _selected;
-        bool isWay = _way is not null && (block.Node is null || _way.ContainsKey(block.Node.Id));
+        bool isSelected = _blocks.Contains(block.Node);
+        bool isOnWay = _way is null || block.Node is null || _way.ContainsKey(block.Node.Id);
+        bool isWay = _mailWay is not null && isOnWay;
         // Frame and padding always take the same room, so that a selected block needs no other size.
         double frame = isSelected || isWay || block.IsKeyboardFocused ? 2 : 1;
         border.BorderThickness = new Thickness(frame);
         border.Padding = new Thickness(2 - frame);
         border.SetResourceReference(Border.BorderBrushProperty, isSelected ? "AnWaSoft.Brush.Accent" : isWay || block.IsKeyboardFocused ? "AnWaSoft.Brush.Primary" : "MaterialDesign.Brush.Separator.Background");
-        border.Opacity = _way is null || isWay ? 1 : 0.55;
+        border.Opacity = isOnWay ? 1 : 0.5;
+        foreach (FrameworkElement port in ports)
+        {
+            bool isAnchor = _anchor == new OutputAnchor(block.Node, (RulePort)port.Tag);
+            ((Shape)((Grid)port).Children[0]).SetResourceReference(Shape.FillProperty, isAnchor ? "AnWaSoft.Brush.Accent" : "MaterialDesign.Brush.Card.Background");
+        }
     }
 
     private string DescribeScope(RuleScope scope)
@@ -778,9 +1200,33 @@ public sealed class RuleGraphView : UserControl
             return;
         }
 
+        if (_anchor is not null || _blocks.Count > 1)
+        {
+            (string title, string text, string? delete) = _anchor switch
+            {
+                LinkAnchor { Link: var l } => ("Verbindung", $"Weg der Mail von {RuleGraph.NameOf(l.From)} zu {RuleGraph.NameOf(l.To)}", "Verbindung löschen"),
+                ResultAnchor { Link: var l } => ("Verbindung", $"Ergebnis von {RuleGraph.NameOf(l.From)} an {RuleGraph.NameOf(l.To)}", "Verbindung löschen"),
+                OutputAnchor output => ("Anschluss", $"Ausgang von {RuleGraph.NameOf(output.Block)}", null),
+                InputAnchor input => ("Anschluss", $"Eingang von {RuleGraph.NameOf(input.Block)}", null),
+                _ => ("Auswahl", $"{_blocks.Count} Bausteine", _blocks.Any(b => b is not null) ? "Bausteine löschen" : null),
+            };
+            AddText(title, "AnWaSoft.Text.Value");
+            AddText(text, "AnWaSoft.Text.Muted");
+            if (delete is not null)
+            {
+                Button remove = RuleEditor.Command(delete, () => RemoveSelection());
+                remove.HorizontalAlignment = HorizontalAlignment.Left;
+                _details.Children.Add(remove);
+            }
+
+            return;
+        }
+
         if (!_hasSelection)
         {
             AddText("Einen Baustein anklicken, um ihn zu bearbeiten. Zum Verbinden vom Punkt am rechten Rand auf den nächsten Baustein ziehen. Durchgezogene Linien sind der Weg der Mail, gestrichelte die Ergebnisse der Bedingungen.", "AnWaSoft.Text.Muted");
+            AddText("Mehrere Bausteine: mit gedrückter Maustaste einen Rahmen ziehen oder mit Strg anklicken. Das Mausrad zoomt, die rechte Maustaste verschiebt den Ausschnitt.", "AnWaSoft.Text.Muted");
+            AddText("Ausprobieren: Ein Klick auf „ja“ oder „nein“ an einer Bedingung schaltet sie um. Mails werden dabei nicht verändert.", "AnWaSoft.Text.Muted");
             return;
         }
 
@@ -799,6 +1245,13 @@ public sealed class RuleGraphView : UserControl
                 break;
             case RuleCheck check:
                 _details.Children.Add(editor.ForCheck(check, null));
+                if (IsTrying)
+                {
+                    Button turn = RuleEditor.Command($"Ausprobieren: auf „{(_tried.GetValueOrDefault(check.Id) ? "nein" : "ja")}“ stellen", () => Switch(check));
+                    turn.HorizontalAlignment = HorizontalAlignment.Left;
+                    _details.Children.Add(turn);
+                }
+
                 break;
             case RuleAction action:
                 _details.Children.Add(editor.ForAction(action, rule.Scope.Place, null));
@@ -838,9 +1291,9 @@ public sealed class RuleGraphView : UserControl
             _details.Children.Add(automatic);
         }
 
-        if (_selected is { } selected)
+        if (_selected is not null)
         {
-            Button delete = RuleEditor.Command("Baustein löschen", () => Remove(selected));
+            Button delete = RuleEditor.Command("Baustein löschen", () => RemoveSelection());
             delete.HorizontalAlignment = HorizontalAlignment.Left;
             _details.Children.Add(delete);
         }
@@ -885,7 +1338,11 @@ public sealed class RuleGraphView : UserControl
     }
 
     /// <summary>Shows changed texts in the blocks while the user types next to the graph.</summary>
-    public void RefreshTexts() => Draw();
+    public void RefreshTexts()
+    {
+        Draw();
+        ShowHint(null);
+    }
 
     #endregion
 
@@ -893,29 +1350,59 @@ public sealed class RuleGraphView : UserControl
 
     private void OnWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control)
+        if (Keyboard.Modifiers == ModifierKeys.Shift)
         {
-            Zoom(_zoom.ScaleX + (e.Delta > 0 ? 0.1 : -0.1));
-            e.Handled = true;
+            _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset - e.Delta);
         }
+        else
+        {
+            Zoom(_zoom.ScaleX * (e.Delta > 0 ? 1.12 : 1 / 1.12), e.GetPosition(_scroll));
+        }
+
+        e.Handled = true;
     }
 
-    private void Zoom(double value)
+    /// <summary>Changes the zoom; what is at <paramref name="center"/> stays there, without it the middle.</summary>
+    private void Zoom(double value, Point? center = null)
     {
-        _zoom.ScaleX = _zoom.ScaleY = Math.Clamp(Math.Floor((value * 100) + 0.001) / 100, MinZoom, MaxZoom);
+        Point place = center ?? new Point(_scroll.ViewportWidth / 2, _scroll.ViewportHeight / 2);
+        double x = (_scroll.HorizontalOffset + place.X) / _zoom.ScaleX, y = (_scroll.VerticalOffset + place.Y) / _zoom.ScaleY;
+        _zoom.ScaleX = _zoom.ScaleY = Math.Clamp(Math.Round(value, 2), MinZoom, MaxZoom);
+        FillView();
         ShowZoom();
+        _scroll.UpdateLayout();
+        _scroll.ScrollToHorizontalOffset((x * _zoom.ScaleX) - place.X);
+        _scroll.ScrollToVerticalOffset((y * _zoom.ScaleY) - place.Y);
     }
+
+    /// <summary>The canvas fills at least the visible part, so that a frame can be drawn everywhere.</summary>
+    private void FillView() =>
+        (_canvas.MinWidth, _canvas.MinHeight) = (Math.Max(0, _scroll.ActualWidth - 20) / _zoom.ScaleX, Math.Max(0, _scroll.ActualHeight - 20) / _zoom.ScaleY);
 
     private void Fit(double smallest)
     {
         if (_canvas is { Width: > 0, Height: > 0 } && _scroll.ActualWidth > 0)
         {
-            Zoom(Math.Max(smallest, Math.Min(1, Math.Min((_scroll.ActualWidth - 4) / _canvas.Width, (_scroll.ActualHeight - 4) / _canvas.Height))));
+            Zoom(Math.Floor(Math.Max(smallest, Math.Min(1, Math.Min((_scroll.ActualWidth - 4) / _canvas.Width, (_scroll.ActualHeight - 4) / _canvas.Height))) * 100) / 100);
             _scroll.ScrollToHome();
         }
     }
 
-    private void ShowZoom() => _zoomText.Text = $"{_zoom.ScaleX * 100:N0} %";
+    private void ShowZoom()
+    {
+        _zoomText.Text = $"{_zoom.ScaleX * 100:N0} %";
+        _zoomSlider.Value = _zoom.ScaleX;
+    }
+
+    private static ToggleButton Switch(PackIconKind icon, string name, bool isOn, Action<bool> change)
+    {
+        var button = new ToggleButton { Content = new PackIcon { Kind = icon, Width = 20, Height = 20 }, Width = 34, Height = 34, ToolTip = name, IsChecked = isOn };
+        button.SetResourceReference(StyleProperty, "MaterialDesignFlatToggleButton");
+        AutomationProperties.SetName(button, name);
+        button.Checked += (_, _) => change(true);
+        button.Unchecked += (_, _) => change(false);
+        return button;
+    }
 
     private static Button Tool(PackIconKind icon, string name, Action click)
     {

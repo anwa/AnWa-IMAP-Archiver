@@ -54,7 +54,8 @@ A property that is unknown, for example text that is not loaded, is neither true
 - `RuleGraph.Normalize` brings conditions into the form of the graph without a change of their meaning: "Wenn" and "NICHT" have one input, and "none of these" becomes "NICHT" with an "ODER" before it. The form shows both as one group.
 - A condition whose result goes nowhere is a loose block and counts as a problem of the rule.
 - The steps are a tree: every step has one input. Positions and sizes of blocks are stored, but have no meaning for the evaluation.
-- The graph shows the way of a chosen mail through the rule and the result of every condition.
+- The graph shows the way of a chosen mail through the rule and the result of every condition. Without a mail it shows made-up results that the user switches (`RuleEvaluator.Try`); they are never saved.
+- `RuleGraph.PlanInsertion` decides where a new block goes: into the selected connection, or to the selected port or block. A block that does not fit there without cutting off others stays loose.
 - The folder structure shows the number of rules per folder, lists them and jumps to a rule.
 
 ## Storage
