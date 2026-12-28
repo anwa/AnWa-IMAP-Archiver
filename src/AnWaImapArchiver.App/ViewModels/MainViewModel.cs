@@ -349,6 +349,44 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
         ReadMailboxes(changed);
     }
 
+    /// <summary>The folders of a mailbox on the server, or in the archive when <paramref name="account"/> has none, with the empty ones of the planned structure.</summary>
+    public Task<IReadOnlyList<MailFolder>> GetFoldersAsync(MoveAccount account, IReadOnlyList<PlannedFolder> planned, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return account.Account is { } server ? GetFoldersAsync(server, cancellation) : Task.Run(() =>
+        {
+            OpenedArchive.Layout.EnsureAvailable();
+            return ArchiveMove.GetTargets(OpenedArchive, account.Identity, planned);
+        }, cancellation);
+    }
+
+    /// <summary>Creates missing planned folders on the server, or in the archive when <paramref name="account"/> has none.</summary>
+    public Task<FolderCreation> CreateFoldersAsync(MoveAccount account, IReadOnlyList<PlannedFolder> planned, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return Task.Run(async () => account.Account is { } server
+            ? await move.CreateFoldersAsync(server, credentials.Read(server.Id) ?? throw new MailException("Für das Konto ist kein Passwort gespeichert."), planned, cancellation)
+            : archiveMove.CreateFolders(OpenedArchive, new ArchivedAccount(account.Identity, account.ArchiveName ?? account.Name), planned, cancellation), cancellation);
+    }
+
+    /// <summary>Shows the folders again after the structure was changed; <paramref name="changed"/> are the accounts with new folders on the server.</summary>
+    public async Task RefreshAfterStructureAsync(IReadOnlyList<MailAccount> changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (changed.Count > 0)
+        {
+            ForgetServer(changed);
+            ReadMailboxes(changed);
+        }
+
+        if (changed.Count > 0 || !Browser.IsServer)
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private MailArchive OpenedArchive => Archive ?? throw new ArchiveException("Es ist kein Archiv geöffnet.");
+
     /// <summary>The mailboxes of the archive and the configured accounts, which can become part of it.</summary>
     public IReadOnlyList<ArchivedAccount> ArchiveAccounts =>
         [.. _accounts.Select(a => new ArchivedAccount(a.Identity, a.Name)).Concat(_archivedAccounts).DistinctBy(a => a.Identity).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)];

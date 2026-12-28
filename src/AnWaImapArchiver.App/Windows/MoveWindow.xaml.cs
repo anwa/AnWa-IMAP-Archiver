@@ -28,6 +28,9 @@ public sealed class MoveFolderItem(MailFolder? folder, bool isFlat = false)
 /// <summary>An account that can take mails; <c>Account</c> is null for a mailbox of the archive.</summary>
 public sealed record MoveAccount(string Name, string Identity, MailAccount? Account)
 {
+    /// <summary>Name of the mailbox in the archive when <c>Name</c> says more.</summary>
+    public string? ArchiveName { get; init; }
+
     /// <summary>Screen readers read this text.</summary>
     public override string ToString() => Name;
 }

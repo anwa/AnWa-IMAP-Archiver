@@ -201,8 +201,11 @@ public sealed class BrowserViewModel : Observable
     private HashSet<(FolderItem Folder, long Uid)>? _serverMatches;
     private bool _updating;
 
-    public BrowserViewModel(IMailConnector connector, ICredentialStore credentials, ILogger<BrowserViewModel> logger)
+    private readonly StructureStore _structure;
+
+    public BrowserViewModel(IMailConnector connector, ICredentialStore credentials, StructureStore structure, ILogger<BrowserViewModel> logger)
     {
+        _structure = structure;
         _connector = connector;
         _credentials = credentials;
         _logger = logger;
@@ -440,10 +443,13 @@ public sealed class BrowserViewModel : Observable
     private List<FolderItem> ReadArchiveFolders(MailArchive archive, string? identity)
     {
         IReadOnlyDictionary<long, Dictionary<long, long>> sizes = archive.Index.GetSizesByFolder(identity);
-        return [.. archive.Index.GetFolders().Where(f => identity is null || f.AccountIdentity == identity).Where(f => sizes.ContainsKey(f.Id))
+
+        // Empty folders are remains of moved or deleted mails; only those of the planned structure are shown.
+        IReadOnlyList<IndexedFolder> empty = identity is null ? [] : ArchiveMove.GetEmptyPlanned(archive, identity, _structure.LoadOrEmpty());
+        return [.. archive.Index.GetFolders().Where(f => identity is null || f.AccountIdentity == identity).Where(f => sizes.ContainsKey(f.Id)).Concat(empty)
             .OrderBy(f => identity is null ? f.AccountIdentity : string.Empty).ThenByDescending(f => f.FullName == "INBOX").ThenBy(f => f.FullName, StringComparer.CurrentCultureIgnoreCase)
             .Select(f => new FolderItem(identity is null ? $"{_accountNames.GetValueOrDefault(f.AccountIdentity, f.AccountIdentity)} › {f.FullName}" : f.FullName,
-                0, f.FullName == "INBOX" ? PackIconKind.InboxOutline : PackIconKind.FolderOutline, new FolderContents(sizes[f.Id]), true, SelectionChanged) { Indexed = f, Path = [f.AccountIdentity, .. f.Path] })];
+                0, f.FullName == "INBOX" ? PackIconKind.InboxOutline : PackIconKind.FolderOutline, new FolderContents(sizes.GetValueOrDefault(f.Id) ?? []), sizes.ContainsKey(f.Id), SelectionChanged) { Indexed = f, Path = [f.AccountIdentity, .. f.Path] })];
     }
 
     private async Task<List<FolderItem>> ReadServerFoldersAsync(MailAccount account, CancellationToken cancellation)

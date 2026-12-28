@@ -30,13 +30,14 @@ public partial class MainWindow : ChromeWindow
     private readonly ThemeService _theme;
     private readonly IMailConnector _connector;
     private readonly ServerCleanup _cleanup;
+    private readonly StructureStore _structure;
     private readonly IConfiguration _configuration;
     private readonly ILogger<MainWindow> _logger;
     private HelpWindow? _help;
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
-        ServerCleanup cleanup, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
+        ServerCleanup cleanup, StructureStore structure, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
     {
         _model = model;
         _settings = settings;
@@ -44,6 +45,7 @@ public partial class MainWindow : ChromeWindow
         _theme = theme;
         _connector = connector;
         _cleanup = cleanup;
+        _structure = structure;
         _configuration = configuration;
         _logger = logger;
         InitializeComponent();
@@ -356,7 +358,7 @@ public partial class MainWindow : ChromeWindow
         AppSettings last = _settings.Load();
         var window = new MoveWindow(scope, archive: true, [.. _model.ArchiveAccounts.Select(a => new MoveAccount(a.Name, a.Identity, null))],
             [.. selection.Select(s => new MoveSource(s.Folder.AccountIdentity, new MailSelection(ArchiveMove.ToMailFolder(s.Folder), null, null, s.IsWholeFolder)))],
-            _model.Browser.HasWholeFolders, last.LastArchiveTarget, last.TargetFilter, (target, cancellation) => Task.Run(() => ArchiveMove.GetTargets(archive, target.Identity), cancellation))
+            _model.Browser.HasWholeFolders, last.LastArchiveTarget, last.TargetFilter, (target, cancellation) => Task.Run(() => ArchiveMove.GetTargets(archive, target.Identity, _structure.LoadOrEmpty()), cancellation))
         { Owner = this };
         bool confirmed = window.ShowDialog() == true;
         SaveChoice(s => s.TargetFilter = window.FolderFilter);
@@ -414,6 +416,33 @@ public partial class MainWindow : ChromeWindow
     #endregion
 
     #region Thunderbird
+
+    private async void OnStructureClick(object sender, RoutedEventArgs e)
+    {
+        const string title = "Ordnerstruktur";
+        IReadOnlyList<PlannedFolder> folders;
+        string? problem;
+        try
+        {
+            folders = _structure.Load(out problem);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without the saved structure, the next save would overwrite it.
+            _logger.LogError(ex, "The folder structure could not be read.");
+            MessageDialog.Show(this, $"Die Ordnerstruktur konnte nicht gelesen werden: {ex.Message}", title, StatusKind.Error);
+            return;
+        }
+
+        if (problem is not null)
+        {
+            MessageDialog.Show(this, problem, title, StatusKind.Warning);
+        }
+
+        var window = new StructureWindow(_model, _structure, folders, _logger) { Owner = this };
+        window.ShowDialog();
+        await _model.RefreshAfterStructureAsync(window.ChangedAccounts);
+    }
 
     private async void OnThunderbirdClick(object sender, RoutedEventArgs e)
     {

@@ -2,6 +2,12 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.9.0 (2026-12-28)
+
+- New: the window "Ordnerstruktur" keeps a planned folder structure with a description for every folder. It compares the structure with an account on the server or in the archive, shows which folders are missing or additional, and creates the chosen missing ones after a confirmation. Existing folders and mails are not touched.
+- New: the folder structure can be exported to a JSON file and imported from one.
+- New: empty archive folders that belong to the structure are shown and can take mails.
+
 ## v0.8.0 (2026-12-27)
 
 - New: filters for the folder list and for the target folders in the dialog for moving. Both are remembered. The row above the folders then stands for the filtered folders only.
