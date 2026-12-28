@@ -104,8 +104,29 @@ public static class RuleEvaluator
 
     public static RuleWalk Walk(Rule rule, MailFacts mail, DateTimeOffset now)
     {
-        ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(mail);
+        return Walk(rule, c => Test(c, mail, now));
+    }
+
+    /// <summary>
+    /// Tries a rule with made-up results of its tests. The results also hold the conditions that are not on the way.
+    /// </summary>
+    public static RuleWalk Try(Rule rule, Func<RuleCheck, bool?> test)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(test);
+        var results = new Dictionary<string, bool?>();
+        foreach (RuleCondition condition in RuleGraph.AllConditions(rule))
+        {
+            Test(condition, test, results);
+        }
+
+        return Walk(rule, test) with { Results = results };
+    }
+
+    private static RuleWalk Walk(Rule rule, Func<RuleCheck, bool?> test)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
         var actions = new List<RuleAction>();
         var visits = new List<RuleVisit>();
         var results = new Dictionary<string, bool?>();
@@ -126,7 +147,7 @@ public static class RuleEvaluator
                 }
                 else if (step is RuleBranch branch)
                 {
-                    bool? result = Test(branch.Condition, mail, now, results);
+                    bool? result = Test(branch.Condition, test, results);
                     visits.Add(new RuleVisit(step.Id, result));
                     if (result is null)
                     {
@@ -145,18 +166,21 @@ public static class RuleEvaluator
     }
 
     /// <summary>True, false, or null when something unknown decides.</summary>
-    public static bool? Test(RuleCondition condition, MailFacts mail, DateTimeOffset now) => Test(condition, mail, now, []);
+    public static bool? Test(RuleCondition condition, MailFacts mail, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(mail);
+        return Test(condition, c => Test(c, mail, now), []);
+    }
 
-    private static bool? Test(RuleCondition condition, MailFacts mail, DateTimeOffset now, Dictionary<string, bool?> results)
+    private static bool? Test(RuleCondition condition, Func<RuleCheck, bool?> test, Dictionary<string, bool?> results)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        ArgumentNullException.ThrowIfNull(mail);
-        bool? result = TestOne(condition, mail, now, results);
+        bool? result = TestOne(condition, test, results);
         results[condition.Id] = result;
         return result;
     }
 
-    private static bool? TestOne(RuleCondition condition, MailFacts mail, DateTimeOffset now, Dictionary<string, bool?> results)
+    private static bool? TestOne(RuleCondition condition, Func<RuleCheck, bool?> test, Dictionary<string, bool?> results)
     {
         switch (condition)
         {
@@ -164,14 +188,14 @@ public static class RuleEvaluator
                 // An unfinished condition never applies, also not as "none of these".
                 return null;
             case RuleGroup { Mode: RuleGroupMode.All } all:
-                bool?[] each = [.. all.Items.Select(i => Test(i, mail, now, results))];
+                bool?[] each = [.. all.Items.Select(i => Test(i, test, results))];
                 return each.Contains(false) ? false : each.Contains(null) ? null : true;
             case RuleGroup group:
-                bool?[] some = [.. group.Items.Select(i => Test(i, mail, now, results))];
+                bool?[] some = [.. group.Items.Select(i => Test(i, test, results))];
                 bool? any = some.Contains(true) ? true : some.Contains(null) ? null : false;
                 return group.Mode == RuleGroupMode.None ? !any : any;
             case RuleCheck check:
-                return Test(check, mail, now);
+                return test(check);
             default:
                 return null;
         }

@@ -2,6 +2,15 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.12.0 (unreleased)
+
+- New: several blocks can be selected with a frame, with Ctrl and a click, or with Ctrl+A. They are moved and deleted together.
+- New: connections and the inputs and outputs of blocks can be selected. A new block goes into the selected connection or to the selected input or output, and Del deletes a selected connection. A line above the graph says where the next block goes; blocks that do not fit there are paler.
+- New: "ja" and "nein" are shown in green and red in the graph at any time. A click on the result of a condition switches it, so that a rule can be tried out without mails.
+- New: the mouse wheel zooms at the pointer up to 250 %, next to a slider. The right or the middle mouse button moves the visible part. A button hides the list of rules, and the width of the fields can be changed.
+- Changed: the window "Regeln" and the blocks open larger.
+- Changed: the only input of a deleted "UND", "ODER" or "NICHT" takes its place.
+
 ## v0.11.0 (2026-12-28)
 
 - New: conditions, "UND", "ODER" and "NICHT" are blocks of their own in the graph. Solid lines show the way of the mail, dashed ones the results of the conditions. A result can go to several blocks.

@@ -383,6 +383,109 @@ public sealed class RuleTests
     }
 
     [Fact]
+    public void A_new_block_goes_through_the_selected_connection()
+    {
+        RuleAction flag = Do(RuleActionKind.Flag), keep = Do(RuleActionKind.Keep);
+        RuleCheck a = Check(RuleProperty.Attachment, RuleTest.Yes), b = Check(RuleProperty.Flagged, RuleTest.Yes);
+        RuleBranch branch = When(a, keep);
+        Rule rule = Rule("Linie", flag, branch);
+
+        // On the way of the mail.
+        RuleAction read = Insert(new LinkAnchor(new(flag, RulePort.Next, branch)), Do(RuleActionKind.MarkRead), "zwischen „Markieren“ und „Wenn“");
+        Assert.Equal([flag, read, branch], rule.Steps);
+        RuleAction copy = Insert(new InputAnchor(keep, false), Do(RuleActionKind.Copy, "A"), "zwischen „Wenn“ bei „ja“ und „Im Ordner lassen“");
+        Assert.Equal([copy, keep], branch.Then);
+        RuleAction trash = Insert(new OutputAnchor(branch, RulePort.No), Do(RuleActionKind.Trash), "hinter „Wenn“ bei „nein“");
+        Assert.Equal([trash], branch.Else);
+
+        // On the way of a result.
+        RuleGroup and = Insert(new ResultAnchor(new(a, branch)), new RuleGroup(), "zwischen „mit Anhang“ und „Wenn“");
+        Assert.Equal([and], branch.Condition.Items);
+        Assert.Equal([a], and.Items);
+        Insert(new ResultAnchor(new(a, and)), b, "am Eingang von „UND“");
+        Assert.Equal([a, b], and.Items);
+        RuleGroup or = Insert(new OutputAnchor(b, RulePort.Result), new RuleGroup { Mode = RuleGroupMode.Any }, "hinter „markiert“");
+        Assert.Equal([and, or], RuleGraph.TargetsOf(rule, b));
+        RuleGroup not = Insert(new InputAnchor(branch, true), new RuleGroup { Mode = RuleGroupMode.None }, "zwischen „UND“ und „Wenn“");
+        Assert.Equal([not], branch.Condition.Items);
+        Assert.Equal([or], rule.LooseConditions);
+
+        // What does not fit is not connected.
+        Assert.Null(RuleGraph.PlanInsertion(rule, new LinkAnchor(new(flag, RulePort.Next, read)), Do(RuleActionKind.Trash)));
+        Assert.Null(RuleGraph.PlanInsertion(rule, new LinkAnchor(new(flag, RulePort.Next, read)), new RuleGroup()));
+        Assert.Null(RuleGraph.PlanInsertion(rule, new ResultAnchor(new(a, and)), new RuleBranch()));
+        Assert.Null(RuleGraph.PlanInsertion(rule, new InputAnchor(branch, true), Check(RuleProperty.Unread, RuleTest.Yes)));
+        Assert.Null(RuleGraph.PlanInsertion(rule, null, new RuleGroup()));
+
+        T Insert<T>(RuleAnchor anchor, T node, string where) where T : RuleNode
+        {
+            if (node is RuleCondition condition)
+            {
+                RuleGraph.Add(rule, condition);
+            }
+            else
+            {
+                RuleGraph.Add(rule, (RuleStep)(RuleNode)node);
+            }
+
+            RuleInsertion plan = Assert.IsType<RuleInsertion>(RuleGraph.PlanInsertion(rule, anchor, node));
+            Assert.Equal(where, plan.Where);
+            plan.Connect();
+            return node;
+        }
+    }
+
+    [Fact]
+    public void Several_blocks_are_deleted_and_the_rest_stays()
+    {
+        RuleCheck a = Check(RuleProperty.Attachment, RuleTest.Yes), b = Check(RuleProperty.Flagged, RuleTest.Yes);
+        RuleGroup and = All(a, b);
+        RuleBranch branch = When(All(and, a), Do(RuleActionKind.Keep));
+        Rule rule = Rule("Löschen", branch);
+        RuleGraph.Normalize(rule);
+
+        RuleGraph.RemoveAll(rule, [branch, .. RuleGraph.TargetsOf(rule, and), and]);
+
+        Assert.Equal([a, b], rule.LooseConditions.OrderBy(c => c == b));
+        Assert.Equal(RuleActionKind.Keep, Assert.IsType<RuleAction>(Assert.Single(rule.Steps)).Kind);
+    }
+
+    [Fact]
+    public void The_only_input_of_a_deleted_logic_block_takes_its_place()
+    {
+        RuleCheck a = Check(RuleProperty.Attachment, RuleTest.Yes), b = Check(RuleProperty.Flagged, RuleTest.Yes);
+        RuleGroup or = new() { Mode = RuleGroupMode.Any, Items = [a] };
+        RuleGroup and = All(or, b);
+        RuleBranch branch = When(and, Do(RuleActionKind.Keep));
+        Rule rule = Rule("Schließen", branch);
+        RuleGraph.Normalize(rule);
+
+        RuleGraph.RemoveAll(rule, [or]);
+        Assert.Equal([a, b], and.Items.OrderBy(c => c == b));
+
+        RuleGraph.RemoveAll(rule, [and, a]);
+        Assert.Equal([b], branch.Condition.Items);
+        Assert.Empty(rule.LooseConditions);
+    }
+
+    [Fact]
+    public void A_rule_is_tried_with_made_up_results()
+    {
+        RuleCheck a = Check(RuleProperty.Subject, RuleTest.Contains), b = Check(RuleProperty.Flagged, RuleTest.Yes);
+        RuleBranch inner = When(b, Do(RuleActionKind.Trash));
+        RuleBranch outer = When(new RuleGroup { Mode = RuleGroupMode.None, Items = [a] }, inner);
+        outer.Else.Add(Do(RuleActionKind.Keep));
+        Rule rule = Rule("Probe", outer);
+        RuleGraph.Normalize(rule);
+
+        RuleWalk walk = RuleEvaluator.Try(rule, c => c == a);
+
+        Assert.Equal(RuleActionKind.Keep, walk.Placement?.Kind);
+        Assert.Equal((true, false, false), (walk.Results[a.Id], walk.Results[outer.Condition.Items[0].Id], walk.Results[b.Id]));
+        Assert.Equal(RuleActionKind.Trash, RuleEvaluator.Try(rule, c => c == b).Placement?.Kind);
+    }
+
+    [Fact]
     public void Conditions_get_places_beside_their_branch()
     {
         RuleBranch inner = When(new RuleGroup { Mode = RuleGroupMode.Any, Items = [Check(RuleProperty.Attachment, RuleTest.Yes), Check(RuleProperty.Unread, RuleTest.Yes)] }, Do(RuleActionKind.Trash));

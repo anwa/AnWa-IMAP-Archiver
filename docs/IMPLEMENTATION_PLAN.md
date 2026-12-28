@@ -82,7 +82,15 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 - [x] Blocks can be resized; size and place are saved
 - [ ] Tested by the user
 
-## M12 – Rules and Thunderbird (v0.12.0)
+## M12 – Editing the graph (`feature/graph-selection`, v0.12.0)
+
+- [x] Several blocks selected, moved and deleted together
+- [x] Connections, inputs and outputs selected as the place for the next block; a text says where it goes; Del deletes a connection
+- [x] Results in green and red at any time; conditions switched by a click to try a rule out
+- [x] Zoom with the wheel and a slider, more room for the graph
+- [ ] Tested by the user
+
+## M13 – Rules and Thunderbird (v0.13.0)
 
 - [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
 

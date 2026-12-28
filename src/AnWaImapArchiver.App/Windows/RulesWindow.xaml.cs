@@ -59,6 +59,10 @@ public partial class RulesWindow : ChromeWindow
         _structure = structure;
         _logger = logger;
         InitializeComponent();
+
+        // The graph needs room; the window stays inside the screen.
+        Width = Math.Clamp(SystemParameters.WorkArea.Width * 0.9, Width, 1800);
+        Height = Math.Clamp(SystemParameters.WorkArea.Height * 0.9, Height, 1100);
         _editor = new RuleEditor(model.GetRuleFolders(rules, structure), model.RuleTargets, rebuild => OnEdited(rebuild));
         _rows = [.. rules.Select(CreateRow)];
         RuleList.ItemsSource = _rows;
@@ -278,8 +282,18 @@ public partial class RulesWindow : ChromeWindow
         }
     }
 
+    private void OnGraphExpanded(object? sender, EventArgs e) => ShowList();
+
+    private void ShowList()
+    {
+        bool isHidden = Tabs.SelectedItem == GraphTab && GraphView.IsExpanded;
+        ListPanel.Visibility = isHidden ? Visibility.Collapsed : Visibility.Visible;
+        (ListColumn.Width, ListGap.Width) = isHidden ? (new GridLength(0), new GridLength(0)) : (new GridLength(300), new GridLength(24));
+    }
+
     private void ShowView()
     {
+        ShowList();
         // The button carries out what the dry run shows, so it is only there next to it.
         RunButton.Visibility = Tabs.SelectedItem == PlanTab ? Visibility.Visible : Visibility.Collapsed;
         if (Tabs.SelectedItem == FormTab)
