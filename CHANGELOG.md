@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.15.0 (unreleased)
+## v0.15.0 (2026-12-28)
 
 - New: rules and filters can test a period of dates, a range for size and age, and whether a mail is archived.
 - Changed: "+ Bedingung" opens a list of everything that a condition can test, in the form and in the graph.
