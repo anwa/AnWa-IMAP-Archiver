@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.14.0 (unreleased)
+## v0.14.0 (2026-12-28)
 
 - New: advanced filters for the mail list. "Erweitert…" above the list opens an editor with the form, the graph and the code of the rules; a filter has the action "Anzeigen" and works on the mails that are shown, on the server and in the archive. It works together with the search and the other filters.
 - New: a rule can be chosen as a filter. The list then shows the mails for which the rule has an action; the rule does not run. "Aus Regel…" makes a filter of a rule that is saved on its own.
