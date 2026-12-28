@@ -26,10 +26,12 @@ public sealed class RuleFormView : UserControl
         }
 
         ArgumentNullException.ThrowIfNull(editor);
+        RuleGraph.Normalize(rule);
+        editor.Start(rule);
         _panel.Children.Add(Label("GILT FÜR"));
         _panel.Children.Add(editor.ForScope(rule.Scope));
         _panel.Children.Add(Steps(rule.Steps, rule.Scope.Place));
-        if (rule.Loose.Count > 0)
+        if (rule.Loose.Count + rule.LooseConditions.Count > 0)
         {
             var hint = new TextBlock { Text = "Weitere Bausteine sind nicht verbunden. Sie stehen nur unter „Grafisch“.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
             hint.SetResourceReference(StyleProperty, "AnWaSoft.Text.Muted");

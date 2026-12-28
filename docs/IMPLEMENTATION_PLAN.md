@@ -76,8 +76,9 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 
 ## M11 – Clearer rules (`feature/rule-graph`, v0.11.0)
 
-- [x] Conditions separated by the word that joins them, every group with its own frame, in the form and in the graph
-- [x] The "Wenn" block lists its conditions
+- [x] Conditions separated by the word that joins them, every group with its own frame, in the form
+- [x] Conditions, "UND", "ODER" and "NICHT" as blocks of their own (user decision, 2026-12-28); the "Wenn" block only takes the result
+- [x] The way of a mail shows the result of every condition
 - [x] Blocks can be resized; size and place are saved
 - [ ] Tested by the user
 

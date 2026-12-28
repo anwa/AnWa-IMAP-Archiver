@@ -14,7 +14,7 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
 {
     public const string FileName = "rules.json";
     private const string Format = "AnWa-IMAP-Archiver rules";
-    private const int Version = 1;
+    private const int Version = 2;
     private const int MaxDepth = 40;
 
     private readonly string _path = Path.Combine(location.DirectoryPath, FileName);
@@ -65,7 +65,49 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
     public static void Export(string path, IReadOnlyList<Rule> rules) => JsonFile.WriteAtomically(path, new RuleFile(Format, Version, [.. rules]));
 
     /// <summary>An independent copy with the same numbers.</summary>
-    public static List<Rule> Copy(IEnumerable<Rule> rules) => JsonSerializer.Deserialize<List<Rule>>(JsonSerializer.Serialize(rules, JsonFile.Options), JsonFile.Options)!;
+    public static List<Rule> Copy(IEnumerable<Rule> rules)
+    {
+        List<Rule> copies = JsonSerializer.Deserialize<List<Rule>>(JsonSerializer.Serialize(rules, JsonFile.Options), JsonFile.Options)!;
+        copies.ForEach(Join);
+        return copies;
+    }
+
+    /// <summary>
+    /// Makes one object of the copies of a condition that is used several times. Copies that differ, for example after a
+    /// change by hand, stay apart, so that no test gets lost.
+    /// </summary>
+    private static void Join(Rule rule)
+    {
+        var known = new Dictionary<string, RuleCondition>(StringComparer.Ordinal);
+        foreach (List<RuleCondition> items in RuleGraph.AllSteps(rule).OfType<RuleBranch>().Select(b => b.Condition.Items).Append(rule.LooseConditions))
+        {
+            JoinAll(items);
+        }
+
+        void JoinAll(List<RuleCondition> items)
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                RuleCondition item = items[i];
+                if (item is RuleGroup group)
+                {
+                    JoinAll(group.Items);
+                }
+
+                if (!known.TryAdd(item.Id, item))
+                {
+                    if (JsonSerializer.Serialize(item, JsonFile.Options) == JsonSerializer.Serialize(known[item.Id], JsonFile.Options))
+                    {
+                        items[i] = known[item.Id];
+                    }
+                    else
+                    {
+                        item.Id = Rule.NewId();
+                    }
+                }
+            }
+        }
+    }
 
     /// <summary>A copy of a rule as a new one, switched off.</summary>
     public static Rule Duplicate(Rule rule)
@@ -80,9 +122,9 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
     private static void Renew(Rule rule)
     {
         rule.Id = Rule.NewId();
-        foreach (RuleStep step in RuleGraph.AllSteps(rule))
+        foreach (RuleNode node in RuleGraph.AllNodes(rule))
         {
-            step.Id = Rule.NewId();
+            node.Id = Rule.NewId();
         }
     }
 
@@ -108,13 +150,29 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
             throw new RuleException("Die Datei stammt aus einer neueren Version dieses Programms.");
         }
 
-        return rules.All(IsSound) ? rules : throw new RuleException("Die Regeln in der Datei sind unvollständig oder beschädigt.");
+        if (!rules.All(IsSound))
+        {
+            throw new RuleException("Die Regeln in der Datei sind unvollständig oder beschädigt.");
+        }
+
+        foreach (Rule rule in rules)
+        {
+            Join(rule);
+            RuleGraph.Normalize(rule);
+            if (file.Version < 2 && RuleGraph.AllConditions(rule).Count > 0)
+            {
+                // Conditions had no blocks of their own, so the old places leave no room for them.
+                RuleGraph.ForgetPlaces(rule);
+            }
+        }
+
+        return rules;
     }
 
     /// <summary>A file can be edited by hand; nothing in it may be missing that the program relies on.</summary>
     private static bool IsSound(Rule? rule) =>
-        rule is { Id.Length: > 0, Name: not null, Scope: { Accounts: { } accounts, ChosenFolders: { } folders }, Steps: { } steps, Loose: { } loose }
-        && accounts.All(a => a is not null) && folders.All(f => f is not null) && AreSound(steps, 0) && loose.All(c => c is { Steps.Count: > 0 } && AreSound(c.Steps, 0))
+        rule is { Id.Length: > 0, Name: not null, Scope: { Accounts: { } accounts, ChosenFolders: { } folders }, Steps: { } steps, Loose: { } loose, LooseConditions: { } conditions }
+        && accounts.All(a => a is not null) && folders.All(f => f is not null) && AreSound(steps, 0) && loose.All(c => c is { Steps.Count: > 0 } && AreSound(c.Steps, 0)) && conditions.All(c => IsSound(c, 0))
         && RuleGraph.AllSteps(rule).Select(s => s.Id).ToArray() is var ids && ids.Distinct(StringComparer.Ordinal).Count() == ids.Length;
 
     private static bool AreSound(List<RuleStep> steps, int depth) => depth < MaxDepth && steps.All(s => s switch
@@ -126,8 +184,8 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
 
     private static bool IsSound(RuleCondition? condition, int depth) => depth < MaxDepth && condition switch
     {
-        RuleGroup { Items: { } items } => items.All(i => IsSound(i, depth + 1)),
-        RuleCheck { Values: { } values } => values.All(v => v is not null),
+        RuleGroup { Id.Length: > 0, Items: { } items } => items.All(i => IsSound(i, depth + 1)),
+        RuleCheck { Id.Length: > 0, Values: { } values } => values.All(v => v is not null),
         _ => false,
     };
 }

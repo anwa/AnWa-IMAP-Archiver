@@ -31,7 +31,13 @@ public static class RuleValidation
             problems.Add(new RuleProblem(chain.Steps[0].Id, "Ein Baustein ist nicht verbunden. Bitte verbinden oder löschen."));
         }
 
-        return problems;
+        foreach (RuleCondition loose in rule.LooseConditions)
+        {
+            problems.Add(new RuleProblem(loose.Id, $"Der Baustein „{(loose is RuleGroup group ? RuleText.BlockName(group.Mode) : RuleText.Describe(loose))}“ ist nicht verbunden. Bitte verbinden oder löschen."));
+        }
+
+        // A condition that is used several times is reported once.
+        return [.. problems.Distinct()];
     }
 
     private static void CheckSteps(List<RuleStep> steps, RulePlace place, List<RuleProblem> problems)
@@ -50,7 +56,15 @@ public static class RuleValidation
             }
             else if (step is RuleBranch branch)
             {
-                CheckCondition(branch.Condition, branch.Id, place, problems);
+                if (branch.Condition.Items.Count == 0)
+                {
+                    problems.Add(new RuleProblem(branch.Id, "Bei „Wenn“ fehlt die Bedingung."));
+                }
+                else
+                {
+                    CheckCondition(branch.Condition, place, problems);
+                }
+
                 if (branch.Then.Count + branch.Else.Count == 0)
                 {
                     problems.Add(new RuleProblem(branch.Id, "Nach „Wenn“ fehlt eine Aktion."));
@@ -79,23 +93,23 @@ public static class RuleValidation
         }
     }
 
-    private static void CheckCondition(RuleCondition condition, string step, RulePlace place, List<RuleProblem> problems)
+    private static void CheckCondition(RuleCondition condition, RulePlace place, List<RuleProblem> problems)
     {
         if (condition is RuleGroup group)
         {
             if (group.Items.Count == 0)
             {
-                problems.Add(new RuleProblem(step, "Eine Gruppe hat noch keine Bedingung."));
+                problems.Add(new RuleProblem(condition.Id, "Eine Gruppe hat noch keine Bedingung."));
             }
 
             foreach (RuleCondition item in group.Items)
             {
-                CheckCondition(item, step, place, problems);
+                CheckCondition(item, place, problems);
             }
         }
         else if (condition is RuleCheck check && ProblemOf(check, place) is { } text)
         {
-            problems.Add(new RuleProblem(step, text));
+            problems.Add(new RuleProblem(condition.Id, text));
         }
     }
 

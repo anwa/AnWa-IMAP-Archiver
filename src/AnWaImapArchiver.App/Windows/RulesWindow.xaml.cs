@@ -470,7 +470,7 @@ public partial class RulesWindow : ChromeWindow
         RuleList.SelectedItem = row;
         Tabs.SelectedItem = GraphTab;
         ShowView();
-        GraphView.ShowWay(mail.Decision.Visits, $"Weg der Mail „{mail.Facts.Subject}“");
+        GraphView.ShowWay(mail.Decision, $"Weg der Mail „{mail.Facts.Subject}“");
     }
 
     private static string Describe(IReadOnlyCollection<PlannedMail> mails) => string.Join(", ", mails.SelectMany(m => m.Actions.Select(a => a.Action.Kind).Distinct()).GroupBy(k => k).OrderBy(g => g.Key)

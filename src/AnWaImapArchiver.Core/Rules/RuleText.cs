@@ -46,6 +46,9 @@ public static class RuleText
     /// <summary>The word between two conditions of a group. "None" means: not (this or that).</summary>
     public static string WordOf(RuleGroupMode mode) => mode == RuleGroupMode.All ? "UND" : "ODER";
 
+    /// <summary>The name of a group as a block of the graph.</summary>
+    public static string BlockName(RuleGroupMode mode) => mode == RuleGroupMode.None ? "NICHT" : WordOf(mode);
+
     public static string Name(RuleActionKind kind) => kind switch
     {
         RuleActionKind.Move => "Verschieben",
@@ -71,7 +74,7 @@ public static class RuleText
     {
         RuleGroup { Items.Count: 0 } => "noch keine Bedingung",
         RuleGroup group => (group.Mode == RuleGroupMode.None ? "nicht (" : string.Empty)
-            + string.Join(group.Mode == RuleGroupMode.All ? " und " : " oder ", group.Items.Select(i => i is RuleGroup { Mode: not RuleGroupMode.None, Items.Count: > 1 } ? $"({Describe(i)})" : Describe(i)))
+            + string.Join(group.Mode == RuleGroupMode.All ? " und " : " oder ", group.Items.Select(i => group.Items.Count > 1 && i is RuleGroup { Mode: not RuleGroupMode.None, Items.Count: > 1 } ? $"({Describe(i)})" : Describe(i)))
             + (group.Mode == RuleGroupMode.None ? ")" : string.Empty),
         RuleCheck check => Describe(check),
         _ => string.Empty,

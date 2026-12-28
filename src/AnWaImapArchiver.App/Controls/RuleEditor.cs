@@ -25,6 +25,9 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
 {
     private static readonly CultureInfo s_german = CultureInfo.GetCultureInfo("de-DE");
     private static readonly Thickness s_gap = new(0, 0, 8, 6);
+    private readonly HashSet<RuleCondition> _shown = [];
+    private readonly List<(TextBlock Text, RuleCondition Condition)> _repeats = [];
+    private Rule? _rule;
 
     /// <summary>The name of the account for its identity.</summary>
     public string AccountName(string identity) => accounts.FirstOrDefault(a => a.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase))?.Name ?? "unbekanntes Konto";
@@ -114,15 +117,60 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
 
     #region Conditions
 
-    public FrameworkElement ForCondition(RuleGroup group) => ForGroup(group, null);
+    /// <summary>Prepares the form of a rule, in which a condition that is used several times has its fields only once.</summary>
+    public void Start(Rule rule)
+    {
+        _rule = rule;
+        _shown.Clear();
+        _repeats.Clear();
+    }
+
+    /// <summary>The condition of a branch. An "and" or "or" at its input is shown without another frame around it.</summary>
+    public FrameworkElement ForCondition(RuleGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return group is { Mode: RuleGroupMode.All, Items: [RuleGroup { Mode: not RuleGroupMode.None } inner] } ? ForItem(inner, group, isOutermost: true) : ForGroup(group, null);
+    }
+
+    private FrameworkElement ForItem(RuleCondition item, RuleGroup parent, bool isOutermost = false)
+    {
+        void Remove() => parent.Items.Remove(item);
+        bool isShared = IsShared(item);
+        if (!_shown.Add(item))
+        {
+            var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            _repeats.Add((text, item));
+            ShowRepeats();
+            Button delete = Delete("Bedingung entfernen", Remove);
+            DockPanel.SetDock(delete, Dock.Right);
+            return new DockPanel { Children = { delete, text } };
+        }
+
+        FrameworkElement fields = item is RuleGroup group ? ForGroup(group, isOutermost ? null : parent) : ForCheck((RuleCheck)item, Remove);
+        if (!isShared)
+        {
+            return fields;
+        }
+
+        var hint = new TextBlock { Text = "Wird mehrfach verwendet. Eine Änderung gilt überall.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        hint.SetResourceReference(FrameworkElement.StyleProperty, "AnWaSoft.Text.Muted");
+        return new StackPanel { Children = { hint, fields } };
+    }
+
+    private bool IsShared(RuleCondition condition) => _rule is not null && RuleGraph.TargetsOf(_rule, condition).Count > 1;
+
+    private void ShowRepeats() => _repeats.ForEach(r => r.Text.Text = $"{RuleText.Describe(r.Condition)} (dieselbe Bedingung wie oben)");
 
     private Border ForGroup(RuleGroup group, RuleGroup? parent)
     {
+        // "None of these" is a "not" with an "or" before it; together they are one group here.
+        RuleGroup? or = group is { Mode: RuleGroupMode.None, Items: [RuleGroup { Mode: RuleGroupMode.Any } first] } && !IsShared(first) ? first : null;
+        List<RuleCondition> items = or?.Items ?? group.Items;
         var rows = new StackPanel();
         var head = new WrapPanel();
         head.Children.Add(Choose("Verknüpfung", 210, [.. Enum.GetValues<RuleGroupMode>().Select(m => new Choice<RuleGroupMode>(m, RuleText.Name(m)))], group.Mode, value =>
         {
-            group.Mode = value;
+            (group.Mode, group.Items) = (value, items);
             changed(true);
         }));
         if (parent is not null)
@@ -131,14 +179,14 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
         }
 
         rows.Children.Add(head);
-        foreach (RuleCondition item in group.Items)
+        foreach (RuleCondition item in items)
         {
-            if (item != group.Items[0])
+            if (item != items[0])
             {
                 rows.Children.Add(Separator(group.Mode));
             }
 
-            rows.Children.Add(item is RuleGroup inner ? ForGroup(inner, group) : ForCheck((RuleCheck)item, group));
+            rows.Children.Add(ForItem(item, or ?? group));
         }
 
         var commands = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -153,7 +201,7 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
 
         void Add(RuleCondition item)
         {
-            group.Items.Add(item);
+            items.Add(item);
             changed(true);
         }
     }
@@ -167,18 +215,20 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
     };
 
     /// <summary>A line with the word that joins two conditions of a group.</summary>
-    public static DockPanel Separator(RuleGroupMode mode, double gap = 6)
+    private static DockPanel Separator(RuleGroupMode mode)
     {
         var word = new TextBlock { Text = RuleText.WordOf(mode), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         word.SetResourceReference(TextBlock.FontSizeProperty, "AnWaSoft.FontSize.Caption");
         var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center };
         line.SetResourceReference(Border.BackgroundProperty, "AnWaSoft.Brush.TextMuted");
         line.Opacity = 0.5;
-        return new DockPanel { Margin = new Thickness(0, gap, 0, gap), Children = { word, line } };
+        return new DockPanel { Margin = new Thickness(0, 6, 0, 6), Children = { word, line } };
     }
 
-    private WrapPanel ForCheck(RuleCheck check, RuleGroup parent)
+    /// <summary>The fields of a test; <paramref name="remove"/> is null where the block is deleted elsewhere.</summary>
+    public FrameworkElement ForCheck(RuleCheck check, Action? remove)
     {
+        ArgumentNullException.ThrowIfNull(check);
         var row = new WrapPanel();
         row.Children.Add(Choose("Merkmal", 190, [.. Enum.GetValues<RuleProperty>().Select(p => new Choice<RuleProperty>(p, RuleText.Name(p)))], check.Property, value =>
         {
@@ -214,7 +264,11 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
                 value => check.Number = double.TryParse(value, NumberStyles.AllowDecimalPoint, s_german, out double number) ? number : null));
         }
 
-        row.Children.Add(Delete("Bedingung entfernen", () => parent.Items.Remove(check)));
+        if (remove is not null)
+        {
+            row.Children.Add(Delete("Bedingung entfernen", remove));
+        }
+
         return row;
     }
 
@@ -307,6 +361,7 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
         box.TextChanged += (_, _) =>
         {
             write(box.Text);
+            ShowRepeats();
             changed(false);
         };
         return box;
@@ -320,7 +375,8 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
         return button;
     }
 
-    private Button Delete(string name, Action remove)
+    /// <summary>A small button with a cross.</summary>
+    public Button Delete(string name, Action remove)
     {
         var button = new Button { Content = new PackIcon { Kind = PackIconKind.Close, Width = 18, Height = 18 }, Width = 32, Height = 32, ToolTip = name, Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
         button.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignIconButton");
