@@ -70,6 +70,9 @@ public sealed class TestArchive : IDisposable
                 SqliteConnection.ClearPool(connection);
             }
 
+            // SQLite keeps a file open until the statements of collected commands are finalized.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
             Directory.Delete(_folder, recursive: true);
         }
     }

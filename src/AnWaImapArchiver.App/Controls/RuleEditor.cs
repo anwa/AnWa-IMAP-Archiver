@@ -37,6 +37,13 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
     public FrameworkElement ForScope(RuleScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        if (scope.Place == RulePlace.View)
+        {
+            var text = new TextBlock { Text = "Die Mails, die in der Liste stehen: aus dem gewählten Konto und Ordner, mit Suche und den übrigen Filtern.", TextWrapping = TextWrapping.Wrap, Margin = s_gap };
+            text.SetResourceReference(FrameworkElement.StyleProperty, "AnWaSoft.Text.Muted");
+            return text;
+        }
+
         var panel = new WrapPanel();
         panel.Children.Add(Choose("Wo die Mails liegen", 190, [new(RulePlace.Server, "Auf dem Server"), new(RulePlace.Archive, "Im Archiv")], scope.Place, value =>
         {
@@ -315,7 +322,7 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
     }
 
     private static IEnumerable<RuleActionKind> KindsFor(RulePlace place, RuleActionKind current) =>
-        Enum.GetValues<RuleActionKind>().Where(k => k == current || place == RulePlace.Server || k is RuleActionKind.Move or RuleActionKind.Keep);
+        RuleAction.KindsFor(place).Append(current).Distinct();
 
     private ComboBox Folder(RuleAction action)
     {

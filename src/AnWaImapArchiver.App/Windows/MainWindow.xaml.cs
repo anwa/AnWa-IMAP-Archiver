@@ -33,13 +33,14 @@ public partial class MainWindow : ChromeWindow
     private readonly ServerCleanup _cleanup;
     private readonly StructureStore _structure;
     private readonly RuleStore _rules;
+    private readonly FilterStore _filters;
     private readonly IConfiguration _configuration;
     private readonly ILogger<MainWindow> _logger;
     private HelpWindow? _help;
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
-        ServerCleanup cleanup, StructureStore structure, RuleStore rules, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
+        ServerCleanup cleanup, StructureStore structure, RuleStore rules, FilterStore filters, IUserDataLocation userData, AttachmentFiles attachments, IConfiguration configuration, ILogger<MainWindow> logger)
     {
         _model = model;
         _settings = settings;
@@ -49,10 +50,12 @@ public partial class MainWindow : ChromeWindow
         _cleanup = cleanup;
         _structure = structure;
         _rules = rules;
+        _filters = filters;
         _configuration = configuration;
         _logger = logger;
         InitializeComponent();
         model.Browser.FolderFilter = settings.Load().FolderFilter ?? string.Empty;
+        ShowFilters();
         DataContext = model;
         Subtitle = $"v{AppVersion.Current}";
         PaneLayout.Attach(this, settings, "Browser", AccountsColumn, FoldersColumn, MessagesColumn, ContentColumn);
@@ -291,6 +294,38 @@ public partial class MainWindow : ChromeWindow
 
     private void OnClearFiltersClick(object sender, RoutedEventArgs e) => _model.Browser.ClearFilters();
 
+    /// <summary>Offers the saved filters and rules for the mail list; <paramref name="apply"/> is the ID of a filter to apply.</summary>
+    private void ShowFilters(string? apply = null) => _model.Browser.SetFilters(_filters.LoadOrEmpty(), _rules.LoadOrEmpty(), apply);
+
+    private void OnFiltersClick(object sender, RoutedEventArgs e)
+    {
+        const string title = "Filter";
+        if (LoadPlans(title) is not { } plans)
+        {
+            return;
+        }
+
+        try
+        {
+            List<Rule> filters = _filters.Load(out string? problem);
+            if (problem is not null)
+            {
+                MessageDialog.Show(this, problem, title, StatusKind.Warning);
+            }
+
+            string? chosen = filters.FirstOrDefault(f => _model.Browser.ChosenFilter.Id == BrowserViewModel.FilterId(f.Id))?.Id;
+            var window = new RulesWindow(_model, _filters, filters, plans.Folders, _logger, chosen, plans.Rules) { Owner = this };
+            window.ShowDialog();
+            ShowFilters(window.AppliedFilter);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without the saved filters, the next save would overwrite them.
+            _logger.LogError(ex, "The filters could not be read.");
+            MessageDialog.Show(this, $"Die Filter konnten nicht gelesen werden: {ex.Message}", title, StatusKind.Error);
+        }
+    }
+
     private async void OnReloadClick(object sender, RoutedEventArgs e)
     {
         if (_model.SelectedAccount is { IsAll: true })
@@ -426,6 +461,7 @@ public partial class MainWindow : ChromeWindow
         {
             var window = new StructureWindow(_model, _structure, _rules, plans.Folders, plans.Rules, _logger) { Owner = this };
             window.ShowDialog();
+            ShowFilters();
             await _model.RefreshAfterChangesAsync([.. window.ChangedAccounts]);
         }
     }
@@ -436,6 +472,7 @@ public partial class MainWindow : ChromeWindow
         {
             var window = new RulesWindow(_model, _rules, plans.Rules, plans.Folders, _logger) { Owner = this };
             window.ShowDialog();
+            ShowFilters();
             await _model.RefreshAfterChangesAsync([.. window.ChangedAccounts]);
         }
     }

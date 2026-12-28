@@ -20,6 +20,7 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 - **Folder selection** per account for archiving a whole account. By default everything except junk and trash is archived; new folders are included automatically.
 - **Full-text search** in subject, sender, recipients, text and attachment names of the archive. On the server, subject and names are filtered at once, and the server searches the full text on request.
 - **Sorting and filters** by size, date, attachments, unread and not archived mails, and by folder name. The folder filters are remembered.
+- **Advanced filters** for the mail list with nested conditions, edited like the rules. A rule can be chosen as a filter without running it. Filters are saved, exported and imported on their own.
 - **Mail view** with HTML mails and their pictures. Scripts never run, and pictures from the internet are loaded only on request. Documents and pictures can be opened, all attachments can be saved. The view needs the Microsoft Edge WebView2 runtime, which is part of Windows 11; without it mails are shown as text.
 - **Archive check** compares every file with its SHA-256 checksum. The next run loads missing or changed mails again when the server still has them.
 - **Thunderbird clean-up** removes what Thunderbird still shows after archiving: it unsubscribes folders that no longer exist on the server and lets Thunderbird load an account again.

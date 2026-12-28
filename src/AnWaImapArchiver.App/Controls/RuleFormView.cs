@@ -51,7 +51,7 @@ public sealed class RuleFormView : UserControl
             var commands = new WrapPanel();
             commands.Children.Add(RuleEditor.Command("+ Aktion", () =>
             {
-                steps.Insert(end < 0 ? steps.Count : end, new RuleAction { Kind = end < 0 ? RuleActionKind.Move : place == RulePlace.Server ? RuleActionKind.Flag : RuleActionKind.Keep });
+                steps.Insert(end < 0 ? steps.Count : end, new RuleAction { Kind = end < 0 ? RuleAction.KindsFor(place)[0] : RuleActionKind.Flag });
                 changed();
             }));
             if (end < 0)
@@ -63,7 +63,7 @@ public sealed class RuleFormView : UserControl
                 }));
             }
 
-            commands.Visibility = end >= 0 && place == RulePlace.Archive ? Visibility.Collapsed : Visibility.Visible;
+            commands.Visibility = end >= 0 && place != RulePlace.Server ? Visibility.Collapsed : Visibility.Visible;
             list.Children.Add(commands);
             return list;
         }

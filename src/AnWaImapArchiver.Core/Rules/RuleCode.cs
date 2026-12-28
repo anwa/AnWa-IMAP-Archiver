@@ -73,6 +73,7 @@ public static class RuleCode
         ["markieren"] = RuleActionKind.Flag,
         ["als_gelesen_markieren"] = RuleActionKind.MarkRead,
         ["behalten"] = RuleActionKind.Keep,
+        ["anzeigen"] = RuleActionKind.Show,
     };
 
     #region Writing
@@ -100,8 +101,9 @@ public static class RuleCode
             settings.Add($"konten={List(scope.Accounts)}");
         }
 
-        text.Append(Call("@regel", settings, 0)).Append('\n');
-        text.Append("def ").Append(FunctionName(rule.Name)).Append("(mail):\n");
+        // A filter always works on the mails that are shown.
+        text.Append(rule.IsFilter ? $"@filter({Quote(rule.Name)})" : Call("@regel", settings, 0)).Append('\n');
+        text.Append("def ").Append(FunctionName(rule)).Append("(mail):\n");
 
         // A condition that is used several times gets a name, and so does one whose result goes nowhere.
         Dictionary<RuleCondition, string> names = [];
@@ -337,10 +339,10 @@ public static class RuleCode
     }
 
     /// <summary>A name for the function. It has no meaning, the name of the rule stands above it.</summary>
-    private static string FunctionName(string name)
+    private static string FunctionName(Rule rule)
     {
         var text = new StringBuilder();
-        foreach (char c in name.ToLowerInvariant())
+        foreach (char c in rule.Name.ToLowerInvariant())
         {
             if (char.IsLetterOrDigit(c))
             {
@@ -353,18 +355,18 @@ public static class RuleCode
         }
 
         string result = text.ToString().TrimEnd('_');
-        return result.Length == 0 || char.IsDigit(result[0]) || RuleCodeReader.IsReserved(result) ? "regel_" + result : result;
+        return result.Length == 0 || char.IsDigit(result[0]) || RuleCodeReader.IsReserved(result) ? (rule.IsFilter ? "filter_" : "regel_") + result : result;
     }
 
     #endregion
 
     #region Reading
 
-    /// <summary>Reads all rules of a text; throws <see cref="RuleCodeException"/>.</summary>
-    public static List<Rule> Read(string code)
+    /// <summary>Reads all rules of a text, or all filters; throws <see cref="RuleCodeException"/>.</summary>
+    public static List<Rule> Read(string code, bool filters = false)
     {
         ArgumentNullException.ThrowIfNull(code);
-        return new RuleCodeReader(code).ReadRules();
+        return new RuleCodeReader(code, filters).ReadRules();
     }
 
     /// <summary>
@@ -374,10 +376,16 @@ public static class RuleCode
     public static bool Apply(Rule rule, string code)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        List<Rule> read = Read(code);
+        List<Rule> read = Read(code, rule.IsFilter);
         if (read.Count != 1)
         {
-            throw new RuleCodeException(1, read.Count == 0 ? "Hier fehlt die Regel. Sie beginnt mit @regel(\"Name\")." : "Hier darf nur eine Regel stehen. Mehrere Regeln lassen sich mit „Importieren…“ einlesen.");
+            throw new RuleCodeException(1, (read.Count == 0, rule.IsFilter) switch
+            {
+                (true, false) => "Hier fehlt die Regel. Sie beginnt mit @regel(\"Name\").",
+                (true, true) => "Hier fehlt der Filter. Er beginnt mit @filter(\"Name\").",
+                (false, false) => "Hier darf nur eine Regel stehen. Mehrere Regeln lassen sich mit „Importieren…“ einlesen.",
+                _ => "Hier darf nur ein Filter stehen. Mehrere Filter lassen sich mit „Importieren…“ einlesen.",
+            });
         }
 
         Rule changed = read[0];

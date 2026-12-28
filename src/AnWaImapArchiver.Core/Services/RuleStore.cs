@@ -10,14 +10,31 @@ namespace AnWaImapArchiver.Core.Services;
 public sealed class RuleException(string message) : Exception(message);
 
 /// <summary>Keeps the rules in <c>rules.json</c> in the per-user data folder, and reads and writes the same format elsewhere.</summary>
-public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation location)
+public class RuleStore
 {
     public const string FileName = "rules.json";
-    private const string Format = "AnWa-IMAP-Archiver rules";
+    private const string RuleFormat = "AnWa-IMAP-Archiver rules";
+    private const string FilterFormat = "AnWa-IMAP-Archiver filters";
     private const int Version = 2;
     private const int MaxDepth = 40;
 
-    private readonly string _path = Path.Combine(location.DirectoryPath, FileName);
+    private readonly ILogger _logger;
+    private readonly string _path;
+
+    public RuleStore(ILogger<RuleStore> logger, IUserDataLocation location) : this(logger, location, FileName, holdsFilters: false)
+    {
+    }
+
+    private protected RuleStore(ILogger logger, IUserDataLocation location, string fileName, bool holdsFilters)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        _logger = logger;
+        _path = Path.Combine(location.DirectoryPath, fileName);
+        HoldsFilters = holdsFilters;
+    }
+
+    /// <summary>True when the file holds filters for the mail list instead of rules.</summary>
+    public bool HoldsFilters { get; }
 
     private sealed record RuleFile(string? Format, int Version, List<Rule>? Rules);
 
@@ -35,24 +52,38 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
 
         try
         {
-            return Read(_path);
+            return Read(_path, HoldsFilters);
         }
         catch (RuleException ex)
         {
             string aside = $"{_path}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}";
-            logger.LogError(ex, "The rules {Path} are damaged and are set aside as {Aside}.", _path, aside);
+            _logger.LogError(ex, "The rules {Path} are damaged and are set aside as {Aside}.", _path, aside);
             File.Move(_path, aside, overwrite: true);
-            problem = $"Die gespeicherten Regeln sind beschädigt und wurden als „{Path.GetFileName(aside)}“ zur Seite gelegt.";
+            problem = $"Die gespeicherten {(HoldsFilters ? "Filter" : "Regeln")} sind beschädigt und wurden als „{Path.GetFileName(aside)}“ zur Seite gelegt.";
             return [];
         }
     }
 
-    public void Save(IReadOnlyList<Rule> rules) => Export(_path, rules);
-
-    /// <summary>Reads rules of a file for adding them: they are switched off and get new numbers.</summary>
-    public static List<Rule> Import(string path)
+    /// <summary>The rules for a list that only shows them; empty when they cannot be read. The file stays as it is.</summary>
+    public List<Rule> LoadOrEmpty()
     {
-        List<Rule> rules = IsCode(path) ? ReadCode(path) : Read(path);
+        try
+        {
+            return File.Exists(_path) ? Read(_path, HoldsFilters) : [];
+        }
+        catch (Exception ex) when (ex is RuleException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "The rules {Path} could not be read.", _path);
+            return [];
+        }
+    }
+
+    public void Save(IReadOnlyList<Rule> rules) => Export(_path, rules, HoldsFilters);
+
+    /// <summary>Reads rules or filters of a file for adding them: they are switched off and get new numbers.</summary>
+    public static List<Rule> Import(string path, bool filters = false)
+    {
+        List<Rule> rules = IsCode(path) ? ReadCode(path, filters) : Read(path, filters);
         foreach (Rule rule in rules)
         {
             rule.IsEnabled = false;
@@ -63,7 +94,7 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
     }
 
     /// <summary>Writes rules as code when the file has the extension of Python, otherwise in the own format.</summary>
-    public static void Export(string path, IReadOnlyList<Rule> rules)
+    public static void Export(string path, IReadOnlyList<Rule> rules, bool filters = false)
     {
         if (IsCode(path))
         {
@@ -71,17 +102,17 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
         }
         else
         {
-            JsonFile.WriteAtomically(path, new RuleFile(Format, Version, [.. rules]));
+            JsonFile.WriteAtomically(path, new RuleFile(filters ? FilterFormat : RuleFormat, Version, [.. rules]));
         }
     }
 
     private static bool IsCode(string path) => Path.GetExtension(path).Equals(RuleCode.Extension, StringComparison.OrdinalIgnoreCase);
 
-    private static List<Rule> ReadCode(string path)
+    private static List<Rule> ReadCode(string path, bool filters)
     {
         try
         {
-            return RuleCode.Read(File.ReadAllText(path));
+            return RuleCode.Read(File.ReadAllText(path), filters);
         }
         catch (RuleCodeException ex)
         {
@@ -94,7 +125,7 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
     {
         try
         {
-            string text = JsonSerializer.Serialize(new RuleFile(Format, Version, [rule]), JsonFile.Options);
+            string text = JsonSerializer.Serialize(new RuleFile(RuleFormat, Version, [rule]), JsonFile.Options);
             return JsonSerializer.Deserialize<RuleFile>(text, JsonFile.Options) is { Rules: [var read] } && IsSound(read);
         }
         catch (JsonException)
@@ -167,7 +198,7 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
         }
     }
 
-    private static List<Rule> Read(string path)
+    private static List<Rule> Read(string path, bool filters)
     {
         RuleFile? file;
         try
@@ -179,9 +210,15 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
             file = null;
         }
 
-        if (file is not { Format: Format, Rules: { } rules })
+        if (file?.Format == (filters ? RuleFormat : FilterFormat))
         {
-            throw new RuleException("Die Datei enthält keine Regeln dieses Programms.");
+            throw new RuleException(filters ? "Die Datei enthält Regeln und keine Filter. Regeln werden im Fenster „Regeln“ importiert und dann mit „Aus Regel“ als Filter übernommen."
+                : "Die Datei enthält Filter und keine Regeln. Filter werden im Fenster „Filter“ importiert.");
+        }
+
+        if (file is not { Rules: { } rules } || file.Format != (filters ? FilterFormat : RuleFormat))
+        {
+            throw new RuleException($"Die Datei enthält keine {(filters ? "Filter" : "Regeln")} dieses Programms.");
         }
 
         if (file.Version > Version)
@@ -189,9 +226,9 @@ public sealed class RuleStore(ILogger<RuleStore> logger, IUserDataLocation locat
             throw new RuleException("Die Datei stammt aus einer neueren Version dieses Programms.");
         }
 
-        if (!rules.All(IsSound))
+        if (!rules.All(r => IsSound(r) && r.IsFilter == filters))
         {
-            throw new RuleException("Die Regeln in der Datei sind unvollständig oder beschädigt.");
+            throw new RuleException($"Die {(filters ? "Filter" : "Regeln")} in der Datei sind unvollständig oder beschädigt.");
         }
 
         foreach (Rule rule in rules)

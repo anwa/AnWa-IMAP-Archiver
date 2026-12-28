@@ -19,6 +19,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="StopButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Abbrechen" MinWidth="96" Margin="0,0,8,0" Visibility="Collapsed" Click="OnStopClick" />
                     <Button x:Name="CloseButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Schließen" MinWidth="96" Margin="0,0,8,0" IsCancel="True" Click="OnCloseClick" />
+                    <Button x:Name="ApplyButton" Content="Anwenden" Visibility="Collapsed" Click="OnApplyClick" ToolTip="Zeigt in der Mailliste nur, was der ausgewählte Filter anzeigt" />
                     <Button x:Name="RunButton" Content="Ausführen…" IsEnabled="False" Click="OnRunClick" ToolTip="Führt aus, was der Probelauf zeigt" />
                 </StackPanel>
                 <TextBlock x:Name="SelectionText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource AnWaSoft.Text.Value}" />
@@ -34,7 +35,9 @@
 
             <DockPanel x:Name="ListPanel">
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="Neue Regel" Margin="0,0,8,4" Click="OnAddClick" />
+                    <Button x:Name="AddButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Neue Regel" Margin="0,0,8,4" Click="OnAddClick" />
+                    <Button x:Name="TemplateButton" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Aus Regel…" Margin="0,0,8,4" Visibility="Collapsed" Click="OnTemplateClick"
+                            ToolTip="Macht aus einer Regel einen Filter: Er zeigt die Mails, für die die Regel etwas vorsieht. Die Regel bleibt, wie sie ist." />
                     <Button x:Name="UpButton" Style="{StaticResource MaterialDesignIconButton}" Width="34" Height="34" Click="OnUpClick" ToolTip="Nach oben: Die erste passende Regel gewinnt" AutomationProperties.Name="Regel nach oben">
                         <materialDesign:PackIcon Kind="ArrowUp" Width="20" Height="20" />
                     </Button>
@@ -63,12 +66,12 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:RuleRow}">
                                 <DockPanel>
-                                    <CheckBox IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Regel ein- oder ausschalten" AutomationProperties.Name="{Binding Name}" />
+                                    <CheckBox IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Regel ein- oder ausschalten" AutomationProperties.Name="{Binding Name}" Visibility="{Binding SwitchVisibility}" />
                                     <materialDesign:PackIcon DockPanel.Dock="Right" Kind="AlertOutline" Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="{Binding ProblemText}"
                                                              Style="{StaticResource AnWaSoft.StatusIcon}" aw:StatusAssist.Kind="Warning" Visibility="{Binding ProblemVisibility}" />
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource AnWaSoft.Text.Muted}" FontSize="{StaticResource AnWaSoft.FontSize.Caption}" />
+                                        <TextBlock Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" Style="{StaticResource AnWaSoft.Text.Muted}" FontSize="{StaticResource AnWaSoft.FontSize.Caption}" />
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>

@@ -17,11 +17,15 @@ internal sealed class RuleCodeReader
     };
 
     private readonly List<Token> _tokens;
+    private readonly bool _filters;
     private int _next;
     private int _depth;
     private Dictionary<string, RuleCondition> _names = [];
 
-    public RuleCodeReader(string code) => _tokens = Split(code);
+    /// <param name="filters">True when the text holds filters instead of rules.</param>
+    public RuleCodeReader(string code, bool filters) => (_tokens, _filters) = (Split(code), filters);
+
+    private string What => _filters ? "Der Filter" : "Die Regel";
 
     private enum Kind
     {
@@ -49,13 +53,13 @@ internal sealed class RuleCodeReader
             int line = Current.Line;
             if (Current is not { Kind: Kind.Sign, Text: "@" })
             {
-                throw Error("Eine Regel beginnt mit @regel(\"Name\").");
+                throw Error(_filters ? "Ein Filter beginnt mit @filter(\"Name\")." : "Eine Regel beginnt mit @regel(\"Name\").");
             }
 
             Rule rule = ReadRule();
             if (!RuleStore.CanStore(rule))
             {
-                throw new RuleCodeException(line, "Die Regel ist zu tief verschachtelt.");
+                throw new RuleCodeException(line, $"{What} ist zu tief verschachtelt.");
             }
 
             rules.Add(rule);
@@ -74,7 +78,12 @@ internal sealed class RuleCodeReader
     {
         _names = new Dictionary<string, RuleCondition>(StringComparer.Ordinal);
         Take("@");
-        TakeWord("regel");
+        if (IsWord(_filters ? "regel" : "filter"))
+        {
+            throw Error(_filters ? "Das ist eine Regel und kein Filter. Ein Filter beginnt mit @filter(\"Name\")." : "Das ist ein Filter und keine Regel. Eine Regel beginnt mit @regel(\"Name\").");
+        }
+
+        TakeWord(_filters ? "filter" : "regel");
         Rule rule = ReadSettings();
         TakeNewLine();
         TakeWord("def");
@@ -112,12 +121,12 @@ internal sealed class RuleCodeReader
 
     private Rule ReadSettings()
     {
-        var rule = new Rule { Name = string.Empty };
+        var rule = new Rule { Name = string.Empty, Scope = new RuleScope { Place = _filters ? RulePlace.View : RulePlace.Server } };
         var known = new HashSet<string>(StringComparer.Ordinal);
         Take("(");
         if (Current.Kind != Kind.Text)
         {
-            throw Error("Hier fehlt der Name der Regel in Anführungszeichen.");
+            throw Error($"Hier fehlt der Name {(_filters ? "des Filters" : "der Regel")} in Anführungszeichen.");
         }
 
         rule.Name = Take().Text.Trim();
@@ -126,6 +135,11 @@ internal sealed class RuleCodeReader
             if (Is(")"))
             {
                 break;
+            }
+
+            if (_filters)
+            {
+                throw Error("Ein Filter hat nur einen Namen. Er gilt für die Mails, die in der Liste stehen.");
             }
 
             Token name = TakeName("Hier fehlt eine Angabe wie ordner=\"Posteingang\".");
@@ -233,7 +247,7 @@ internal sealed class RuleCodeReader
 
         if (++_depth > RuleCode.MaxDepth)
         {
-            throw Error("Die Regel ist zu tief verschachtelt.");
+            throw Error($"{What} ist zu tief verschachtelt.");
         }
 
         Take();
@@ -277,7 +291,7 @@ internal sealed class RuleCodeReader
         Take();
         if (_depth + chained > RuleCode.MaxDepth)
         {
-            throw Error("Die Regel ist zu tief verschachtelt.");
+            throw Error($"{What} ist zu tief verschachtelt.");
         }
 
         var branch = new RuleBranch();
@@ -321,7 +335,7 @@ internal sealed class RuleCodeReader
             throw Error($"Zu „{token.Text}“ fehlt das „if“ mit derselben Einrückung.");
         }
 
-        TakeName("Hier wird eine Aktion wie verschieben(\"Ordner\") erwartet.");
+        TakeName($"Hier wird eine Aktion wie {(_filters ? "anzeigen()" : "verschieben(\"Ordner\")")} erwartet.");
         if (token.Text == "pass")
         {
             TakeNewLine();
@@ -342,7 +356,7 @@ internal sealed class RuleCodeReader
 
             TakeNewLine();
         }
-        else if (RuleCode.Actions.TryGetValue(token.Text, out RuleActionKind kind))
+        else if (RuleCode.Actions.TryGetValue(token.Text, out RuleActionKind kind) && kind == RuleActionKind.Show == _filters)
         {
             RuleAction action = ReadAction(token, kind);
             TakeNewLine();
@@ -350,7 +364,7 @@ internal sealed class RuleCodeReader
         }
         else
         {
-            throw ErrorAt(token, $"„{token.Text}“ ist keine Aktion. Möglich sind {string.Join(", ", RuleCode.Actions.Keys)}.");
+            throw ErrorAt(token, $"„{token.Text}“ ist keine Aktion {(_filters ? "eines Filters. Möglich ist nur anzeigen()." : $"einer Regel. Möglich sind {string.Join(", ", RuleCode.Actions.Where(a => a.Value != RuleActionKind.Show).Select(a => a.Key))}.")}");
         }
     }
 
@@ -382,7 +396,7 @@ internal sealed class RuleCodeReader
     /// Adds a step. What stands below an "if" follows on each of its ways that is still open, as in Python; the graph has
     /// no blocks with two inputs, so every way gets its own copy.
     /// </summary>
-    private static void Follow(List<RuleStep> steps, RuleStep step, Token place)
+    private void Follow(List<RuleStep> steps, RuleStep step, Token place)
     {
         if (steps is not [.., RuleBranch])
         {
@@ -393,12 +407,12 @@ internal sealed class RuleCodeReader
         List<List<RuleStep>> ends = [.. EndsOf(steps)];
         if (ends.Count == 0)
         {
-            throw ErrorAt(place, "Dieser Schritt wird nie erreicht: Davor bekommt jede Mail schon ihren Platz.");
+            throw ErrorAt(place, "Dieser Schritt wird nie erreicht: Davor ist über jede Mail schon entschieden.");
         }
 
         if (ends.Count * RuleGraph.StepsOf([step]).Count() > MaxSteps)
         {
-            throw ErrorAt(place, "Die Regel wird zu groß, weil der Schritt für jeden Weg eigens gebraucht wird.");
+            throw ErrorAt(place, $"{What} wird zu groß, weil der Schritt für jeden Weg eigens gebraucht wird.");
         }
 
         for (int i = 0; i < ends.Count; i++)

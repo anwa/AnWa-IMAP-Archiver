@@ -57,6 +57,7 @@ public static class RuleText
         RuleActionKind.Trash => "In den Papierkorb",
         RuleActionKind.Flag => "Markieren",
         RuleActionKind.MarkRead => "Als gelesen markieren",
+        RuleActionKind.Show => "Anzeigen",
         _ => "Im Ordner lassen",
     };
 

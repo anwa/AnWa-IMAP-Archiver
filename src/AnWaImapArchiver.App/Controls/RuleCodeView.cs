@@ -23,6 +23,8 @@ namespace AnWaImapArchiver.Controls;
 /// </summary>
 public sealed partial class RuleCodeView : UserControl
 {
+    private const string ActionTitle = "AKTIONEN";
+
     /// <summary>Code to click on: what it does, and the text.</summary>
     private static readonly (string Title, string[] Codes)[] s_parts =
     [
@@ -31,13 +33,14 @@ public sealed partial class RuleCodeView : UserControl
         ("TEXTE DER MAIL", ["mail.absender.enthält(\"\")", "mail.empfänger.enthält(\"\")", "mail.betreff.enthält(\"\", \"\")", "mail.betreff.ist(\"\")", "mail.betreff.beginnt_mit(\"\")", "mail.text.enthält(\"\")",
             "mail.kopfzeile(\"X-Spam\").vorhanden", "mail.kopfzeile(\"X-Spam\").fehlt", "mail.kopfzeile(\"X-Spam\").enthält(\"\")"]),
         ("ZUSTAND DER MAIL", ["mail.anhang", "mail.ohne_anhang", "mail.ungelesen", "mail.gelesen", "mail.markiert", "mail.nicht_markiert", "mail.kontakt", "mail.kein_kontakt", "mail.größe_mb > 10", "mail.alter_tage > 30"]),
-        ("AKTIONEN", ["verschieben(\"Ordner\")", "kopieren(\"Ordner\")", "archivieren()", "papierkorb()", "markieren()", "als_gelesen_markieren()", "behalten()"]),
+        (ActionTitle, ["verschieben(\"Ordner\")", "kopieren(\"Ordner\")", "archivieren()", "papierkorb()", "markieren()", "als_gelesen_markieren()", "behalten()"]),
     ];
 
     private readonly TextEditor _editor = new() { ShowLineNumbers = true, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 14, WordWrap = true, Padding = new Thickness(8), BorderThickness = new Thickness(0) };
     private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _discard;
     private readonly CodeColors _colors;
+    private readonly ContentControl _parts = new() { Focusable = false };
     private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromMilliseconds(700) };
 
     /// <summary>Texts with a mistake, and the code that the rule had when they were written.</summary>
@@ -79,11 +82,24 @@ public sealed partial class RuleCodeView : UserControl
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = _editor, Padding = new Thickness(6) };
         frame.SetResourceReference(Border.BackgroundProperty, "AnWaSoft.Brush.PanelBackground");
         frame.SetResourceReference(Border.BorderBrushProperty, "MaterialDesign.Brush.Separator.Background");
-        FrameworkElement parts = CreateParts();
-        var grid = new Grid { ColumnDefinitions = { new ColumnDefinition { MinWidth = 300 }, new ColumnDefinition { Width = new GridLength(24) }, new ColumnDefinition { Width = new GridLength(340) } }, Children = { frame, parts } };
-        Grid.SetColumn(parts, 2);
+        _parts.Content = CreateParts();
+        var grid = new Grid { ColumnDefinitions = { new ColumnDefinition { MinWidth = 300 }, new ColumnDefinition { Width = new GridLength(24) }, new ColumnDefinition { Width = new GridLength(340) } }, Children = { frame, _parts } };
+        Grid.SetColumn(_parts, 2);
         DockPanel.SetDock(top, Dock.Top);
         Content = new DockPanel { Children = { top, grid } };
+    }
+
+    /// <summary>True when the view shows filters of the mail list, which have other actions.</summary>
+    public bool ShowsFilters
+    {
+        get;
+        set
+        {
+            field = value;
+            _parts.Content = CreateParts();
+            AutomationProperties.SetName(_editor, value ? "Code des Filters" : "Code der Regel");
+            _discard.ToolTip = value ? "Zeigt wieder den Filter, wie er gespeichert ist" : "Zeigt wieder die Regel, wie sie gespeichert ist";
+        }
     }
 
     /// <summary>The first rule whose text has a mistake, or null.</summary>
@@ -178,7 +194,7 @@ public sealed partial class RuleCodeView : UserControl
     {
         try
         {
-            return RuleCode.Write(RuleCode.Read(_editor.Text)) == code;
+            return RuleCode.Write(RuleCode.Read(_editor.Text, ShowsFilters)) == code;
         }
         catch (RuleCodeException)
         {
@@ -190,7 +206,7 @@ public sealed partial class RuleCodeView : UserControl
     {
         try
         {
-            RuleCode.Read(_editor.Text);
+            RuleCode.Read(_editor.Text, ShowsFilters);
             return null;
         }
         catch (RuleCodeException ex)
@@ -244,7 +260,7 @@ public sealed partial class RuleCodeView : UserControl
     private void ShowState(RuleCodeException? mistake)
     {
         _colors.WrongLine = mistake?.Line ?? 0;
-        _state.Text = mistake is not null ? $"{mistake.Message} Die Regel ist noch unverändert." : _rule is null ? string.Empty : "Der Code ist in Ordnung und übernommen.";
+        _state.Text = mistake is not null ? $"{mistake.Message} {(ShowsFilters ? "Der Filter" : "Die Regel")} ist noch unverändert." : _rule is null ? string.Empty : "Der Code ist in Ordnung und übernommen.";
         StatusAssist.SetKind(_state, mistake is null ? StatusKind.Ok : StatusKind.Error);
         _state.ToolTip = mistake is null ? null : "Anklicken springt zur Zeile";
         _discard.Visibility = mistake is null ? Visibility.Collapsed : Visibility.Visible;
@@ -265,7 +281,7 @@ public sealed partial class RuleCodeView : UserControl
     {
         var panel = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         panel.Children.Add(Text("Anklicken fügt den Code an der Schreibmarke ein. Die Schreibweise ist Python; der Code wird nur gelesen und nie als Programm ausgeführt.", "AnWaSoft.Text.Muted"));
-        foreach ((string title, string[] codes) in s_parts)
+        foreach ((string title, string[] codes) in s_parts.Select(p => ShowsFilters && p.Title == ActionTitle ? (p.Title, ["anzeigen()"]) : p))
         {
             panel.Children.Add(Text(title, "AnWaSoft.Text.Muted"));
             foreach (string code in codes)

@@ -68,6 +68,7 @@ dotnet format --verify-no-changes
 - `FolderStructure` holds the planned folders. Its comparison only reads; `ServerMove.CreateFoldersAsync` and `ArchiveMove.CreateFolders` create only missing folders that the user has confirmed, and never rename or delete one. Case does not matter in the comparison, so that no double is created. Personal structures and rules never go into the repository.
 - `ServerFlags` is the only code that changes flags, apart from the mark for a deletion in `ServerDeletion`; it only adds "flagged" and "seen".
 - Rules (`docs/RULES.md`) run only when the user starts them (user decision, 2026-12-28). `RuleRunner` carries out only mails of a dry run that the user has seen and confirmed, and only through the classes above. An unknown property never counts as a match, and a rule never deletes permanently or creates a folder.
+- `MailFilter` only reads. A filter has the blocks of a rule (`RulePlace.View`) but never runs, and a mail that is not tested or has no clear answer is hidden.
 - `ServerDeletion` also unsubscribes folders, only those that it has just deleted or that are missing in the folder list of the server.
 - `ThunderbirdCache` never deletes anything: the local copy is moved aside and the message filters are kept. Thunderbird is closed only after the user agreed, and never killed.
 - Permanent deletion without an archived copy needs the exact UIDs that the user has seen and a confirmation that names the number of mails that are not archived.

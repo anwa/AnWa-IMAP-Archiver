@@ -73,10 +73,10 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
         foreach (ArchivedAccount account in accounts)
         {
             Rule[] own = [.. active.Where(r => IsFor(r, account.Identity))];
-            Needs needs = Needs.Of(own);
+            RuleNeeds needs = RuleNeeds.Of(own);
             IReadOnlyDictionary<long, Dictionary<long, long>> filled = archive.Index.GetSizesByFolder(account.Identity);
             (IndexedFolder Indexed, MailFolder Folder)[] folders = [.. all.Where(f => f.AccountIdentity == account.Identity && filled.ContainsKey(f.Id)).Select(f => (f, WithRole(ArchiveMove.ToMailFolder(f))))];
-            HashSet<string>? contacts = needs.Contacts ? ReadContacts(archive, account.Identity) : null;
+            HashSet<string>? contacts = needs.Contacts ? MailFactsReader.ReadContacts(archive, account.Identity) : null;
             if (needs.Contacts && contacts is null)
             {
                 problems.Add(NoSentFolder(account.Name));
@@ -104,13 +104,13 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
                         Size = message.Size,
                         Date = message.Date,
                         HasAttachments = message.HasAttachments,
-                        IsContact = IsContact(contacts, message.Sender),
+                        IsContact = MailFactsReader.IsContact(contacts, message.Sender),
                     };
                     RuleDecision decision = RuleEvaluator.Decide(here, facts, now);
                     if (decision.IsUnclear && (needs.Text || needs.Headers.Count > 0))
                     {
                         // Reading a file costs time on a network drive; most mails are decided without it.
-                        facts = ReadFile(archive, message, facts, needs);
+                        facts = MailFactsReader.ReadFile(archive, message.Path, facts, needs, logger);
                         decision = RuleEvaluator.Decide(here, facts, now);
                     }
 
@@ -136,7 +136,7 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
         await using IMailConnection connection = await connector.ConnectAsync(account, context.Password(account), cancellationToken).ConfigureAwait(false);
         IReadOnlyList<MailFolder> existing = await connection.GetFoldersAsync(cancellationToken).ConfigureAwait(false);
         targets.Add(account.Identity, existing);
-        Needs needs = Needs.Of(rules);
+        RuleNeeds needs = RuleNeeds.Of(rules);
         HashSet<string>? contacts = null;
         if (needs.Contacts)
         {
@@ -153,7 +153,7 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
         {
             MailFolder folder = folders[i];
             Rule[] here = [.. rules.Where(r => IsFor(r, folder))];
-            Needs wanted = Needs.Of(here);
+            RuleNeeds wanted = RuleNeeds.Of(here);
             uint validity = await connection.OpenFolderAsync(folder.FullName, writable: false, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<uint> uids = await connection.GetUidsAsync(cancellationToken).ConfigureAwait(false);
             int done = 0;
@@ -175,7 +175,7 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
                         HasAttachments = wanted.Attachments ? message.HasAttachments : null,
                         IsUnread = !message.IsSeen,
                         IsFlagged = message.IsFlagged,
-                        IsContact = IsContact(contacts, message.Sender),
+                        IsContact = MailFactsReader.IsContact(contacts, message.Sender),
                     };
                     if (headers.TryGetValue(message.Uid, out IReadOnlyDictionary<string, string?>? found))
                     {
@@ -246,63 +246,26 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
         }
     }
 
-    private MailFacts ReadFile(MailArchive archive, IndexedMessage message, MailFacts facts, Needs needs)
-    {
-        try
-        {
-            using FileStream file = File.OpenRead(archive.Layout.FullPath(message.Path));
-            if (needs.Headers.Count > 0 && MessageContent.ReadHeaders(file, needs.Headers) is { } headers)
-            {
-                facts = facts with { Headers = headers };
-            }
-
-            if (needs.Text)
-            {
-                file.Position = 0;
-                facts = facts with { Text = MessageContent.Read(file).Body };
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A network drive that went away would fail for every mail.
-            archive.Layout.EnsureAvailable();
-            logger.LogWarning(ex, "An archived message could not be read.");
-        }
-
-        return facts;
-    }
-
     #region Contacts
 
     private static string NoSentFolder(string account) => $"{account}: Es gibt keinen Ordner für gesendete Mails, deshalb sind die Kontakte nicht bekannt.";
 
-    private static bool? IsContact(HashSet<string>? contacts, string sender) => contacts is null ? null : AddressesOf(sender).Any(contacts.Contains);
-
     /// <summary>The addresses that the user has written to, or null when no sent mails of the mailbox are known.</summary>
     private static async Task<HashSet<string>?> ReadContactsAsync(MailArchive? archive, IMailConnection connection, string identity, IReadOnlyList<MailFolder> folders, CancellationToken cancellationToken)
     {
-        HashSet<string>? contacts = archive is null ? null : ReadContacts(archive, identity);
+        HashSet<string>? contacts = archive is null ? null : MailFactsReader.ReadContacts(archive, identity);
         foreach (MailFolder folder in folders.Where(f => f is { Role: FolderRole.Sent, CanOpen: true }))
         {
             contacts ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             await connection.OpenFolderAsync(folder.FullName, writable: false, cancellationToken).ConfigureAwait(false);
             foreach (uint[] batch in (await connection.GetUidsAsync(cancellationToken).ConfigureAwait(false)).Chunk(BatchSize))
             {
-                contacts.UnionWith((await connection.GetMessagesAsync(batch, withStructure: false, cancellationToken).ConfigureAwait(false)).SelectMany(m => AddressesOf(m.Recipients)));
+                contacts.UnionWith((await connection.GetMessagesAsync(batch, withStructure: false, cancellationToken).ConfigureAwait(false)).SelectMany(m => MailFactsReader.AddressesOf(m.Recipients)));
             }
         }
 
         return contacts;
     }
-
-    private static HashSet<string>? ReadContacts(MailArchive archive, string identity)
-    {
-        long[] sent = [.. archive.Index.GetFolders().Where(f => f.AccountIdentity == identity && FolderSelection.RoleFromName(f.Path[^1]) == FolderRole.Sent).Select(f => f.Id)];
-        return sent.Length == 0 ? null : new HashSet<string>(archive.Index.Search(new SearchRequest(FolderIds: sent, Limit: int.MaxValue)).Messages.SelectMany(m => AddressesOf(m.Recipients)), StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static IEnumerable<string> AddressesOf(string addresses) =>
-        InternetAddressList.TryParse(addresses, out InternetAddressList? list) ? list.Mailboxes.Select(m => m.Address).Where(a => a.Length > 0) : [];
 
     #endregion
 
@@ -324,19 +287,6 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
 
     /// <summary>The archive does not store the role of a folder; it follows from the name.</summary>
     private static MailFolder WithRole(MailFolder folder) => folder.Role == FolderRole.None ? folder with { Role = FolderSelection.RoleFromName(folder.Path[^1]) } : folder;
-
-    /// <summary>What has to be loaded for some rules.</summary>
-    private sealed record Needs(bool Text, bool Attachments, bool Contacts, IReadOnlyCollection<string> Headers)
-    {
-        public static Needs Of(IEnumerable<Rule> rules)
-        {
-            RuleCheck[] checks = [.. rules.SelectMany(r => RuleGraph.StepsOf(r.Steps)).OfType<RuleBranch>().SelectMany(b => ChecksOf(b.Condition))];
-            return new Needs(checks.Any(c => c.Property == RuleProperty.Text), checks.Any(c => c.Property == RuleProperty.Attachment), checks.Any(c => c.Property == RuleProperty.Contact),
-                [.. checks.Where(c => c.Property == RuleProperty.Header).Select(c => c.Header!).Distinct(StringComparer.OrdinalIgnoreCase)]);
-        }
-
-        private static IEnumerable<RuleCheck> ChecksOf(RuleCondition condition) => condition is RuleGroup group ? group.Items.SelectMany(ChecksOf) : [(RuleCheck)condition];
-    }
 
     #endregion
 

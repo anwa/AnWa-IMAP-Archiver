@@ -12,7 +12,7 @@ public static class RuleValidation
         var problems = new List<RuleProblem>();
         if (string.IsNullOrWhiteSpace(rule.Name))
         {
-            problems.Add(new RuleProblem(null, "Die Regel braucht einen Namen."));
+            problems.Add(new RuleProblem(null, rule.IsFilter ? "Der Filter braucht einen Namen." : "Die Regel braucht einen Namen."));
         }
 
         if (rule.Scope.Folders == RuleFolders.Chosen && !rule.Scope.ChosenFolders.Any(f => !string.IsNullOrWhiteSpace(f)))
@@ -22,7 +22,7 @@ public static class RuleValidation
 
         if (!RuleGraph.StepsOf(rule.Steps).OfType<RuleAction>().Any())
         {
-            problems.Add(new RuleProblem(null, "Die Regel hat noch keine Aktion."));
+            problems.Add(new RuleProblem(null, rule.IsFilter ? "Der Filter zeigt noch keine Mail: Es fehlt „Anzeigen“." : "Die Regel hat noch keine Aktion."));
         }
 
         CheckSteps(rule.Steps, rule.Scope.Place, problems);
@@ -51,7 +51,7 @@ public static class RuleValidation
                 CheckAction(action, place, problems);
                 if (action.IsPlacement && !isLast)
                 {
-                    problems.Add(new RuleProblem(steps[i + 1].Id, "Dieser Schritt wird nie erreicht: Davor bekommt die Mail schon ihren Platz."));
+                    problems.Add(new RuleProblem(steps[i + 1].Id, "Dieser Schritt wird nie erreicht: Davor ist über die Mail schon entschieden."));
                 }
             }
             else if (step is RuleBranch branch)
@@ -83,9 +83,9 @@ public static class RuleValidation
 
     private static void CheckAction(RuleAction action, RulePlace place, List<RuleProblem> problems)
     {
-        if (place == RulePlace.Archive && action.Kind is not (RuleActionKind.Move or RuleActionKind.Keep))
+        if (!RuleAction.KindsFor(place).Contains(action.Kind))
         {
-            problems.Add(new RuleProblem(action.Id, $"„{RuleText.Name(action.Kind)}“ gibt es im Archiv nicht."));
+            problems.Add(new RuleProblem(action.Id, $"„{RuleText.Name(action.Kind)}“ gibt es {place switch { RulePlace.Archive => "im Archiv nicht", RulePlace.View => "in einem Filter nicht", _ => "nur in einem Filter" }}."));
         }
         else if (action.Kind is RuleActionKind.Move or RuleActionKind.Copy && string.IsNullOrWhiteSpace(action.Folder))
         {

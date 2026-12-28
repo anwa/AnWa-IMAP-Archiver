@@ -2,6 +2,13 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.14.0 (unreleased)
+
+- New: advanced filters for the mail list. "Erweitert…" above the list opens an editor with the form, the graph and the code of the rules; a filter has the action "Anzeigen" and works on the mails that are shown, on the server and in the archive. It works together with the search and the other filters.
+- New: a rule can be chosen as a filter. The list then shows the mails for which the rule has an action; the rule does not run. "Aus Regel…" makes a filter of a rule that is saved on its own.
+- New: filters are saved apart from the rules, and are exported to and imported from their own files, as JSON or as code (`*.py`).
+- Mails for which a filter has no clear answer are hidden, and their number stands above the list.
+
 ## v0.13.0 (2026-12-28)
 
 - New: the tab "Code" shows a rule in the notation of Python with German names, for example `if mail.betreff.enthält("Rechnung"):`. The code can be edited; text without a mistake changes the rule at once, and a mistake is shown with its line. Blocks of the graph keep their places. The code is only read, never executed.
