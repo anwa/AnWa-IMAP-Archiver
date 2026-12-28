@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.12.0 (unreleased)
+## v0.12.0 (2026-12-28)
 
 - New: several blocks can be selected with a frame, with Ctrl and a click, or with Ctrl+A. They are moved and deleted together.
 - New: connections and the inputs and outputs of blocks can be selected. A new block goes into the selected connection or to the selected input or output, and Del deletes a selected connection. A line above the graph says where the next block goes; blocks that do not fit there are paler.
