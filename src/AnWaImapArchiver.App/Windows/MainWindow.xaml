@@ -333,10 +333,24 @@
                                       Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
                             <CheckBox Content="Nicht archiviert" IsChecked="{Binding OnlyNotArchived}" VerticalAlignment="Center" Margin="0,8,16,0"
                                       Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
-                            <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Margin="0,8,0,0" Click="OnClearFiltersClick"
-                                    ToolTip="Suche und Filter zurücksetzen" AutomationProperties.Name="Filter zurücksetzen">
-                                <materialDesign:PackIcon Kind="FilterOffOutline" Width="18" Height="18" />
-                            </Button>
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding ChosenFilter}" Width="190" Margin="0,0,8,0" MaxDropDownHeight="480"
+                                          materialDesign:HintAssist.Hint="Erweiterter Filter" Style="{StaticResource MaterialDesignFloatingHintComboBox}" AutomationProperties.Name="Erweiterter Filter"
+                                          ToolTip="Ein gespeicherter Filter oder eine Regel. Eine Regel zeigt hier nur die Mails, für die sie etwas vorsieht; sie wird nicht ausgeführt.">
+                                    <ComboBox.ItemContainerStyle>
+                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
+                                            <Setter Property="IsEnabled" Value="{Binding CanChoose}" />
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                        </Style>
+                                    </ComboBox.ItemContainerStyle>
+                                </ComboBox>
+                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="Erweitert…" VerticalAlignment="Center" Margin="0,8,8,0" Click="OnFiltersClick"
+                                        ToolTip="Eigene Filter mit verknüpften Bedingungen erstellen, wie bei den Regeln" />
+                                <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Margin="0,8,0,0" Click="OnClearFiltersClick"
+                                        ToolTip="Suche und Filter zurücksetzen" AutomationProperties.Name="Filter zurücksetzen">
+                                    <materialDesign:PackIcon Kind="FilterOffOutline" Width="18" Height="18" />
+                                </Button>
+                            </StackPanel>
                         </WrapPanel>
 
                         <Border DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -361,7 +375,7 @@
                         <DockPanel DockPanel.Dock="Top" Margin="8,10,0,4">
                             <CheckBox IsChecked="{Binding VisibleChecked}" VerticalAlignment="Center" Margin="0,0,10,0"
                                       ToolTip="Alle angezeigten Mails auswählen" AutomationProperties.Name="Alle angezeigten Mails auswählen" />
-                            <TextBlock Text="{Binding ResultText}" Style="{StaticResource AnWaSoft.Text.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ResultText}" ToolTip="{Binding ResultText}" Style="{StaticResource AnWaSoft.Text.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
                             <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="28" Content="Anhalten" Click="OnStopLoadingClick" />

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -17,6 +18,8 @@ using AnWaImapArchiver.ViewModels;
 using AnWaSoft.Design.Wpf.Controls;
 using AnWaSoft.Design.Wpf.Status;
 
+using MaterialDesignThemes.Wpf;
+
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -30,15 +33,16 @@ public sealed record RuleSource(string Name, RulePlace Place, string? Identity)
 }
 
 /// <summary>
-/// Edits the rules in the form or as a graph, shows what they would do and carries out what the user has seen.
-/// Every change is saved shortly afterwards.
+/// Edits the rules in the form, as a graph or as code, shows what they would do and carries out what the user has seen.
+/// Every change is saved shortly afterwards. With a <see cref="FilterStore"/> it edits the filters of the mail list
+/// instead, which have no dry run.
 /// </summary>
 public partial class RulesWindow : ChromeWindow
 {
-    private const string FileFilter = "Regeln (*.json)|*.json|Regeln als Code (*.py)|*.py";
     private readonly MainViewModel _model;
     private readonly RuleStore _store;
     private readonly IReadOnlyList<PlannedFolder> _structure;
+    private readonly IReadOnlyList<Rule> _templates;
     private readonly ILogger _logger;
     private readonly RuleEditor _editor;
     private readonly ObservableCollection<RuleRow> _rows;
@@ -50,15 +54,22 @@ public partial class RulesWindow : ChromeWindow
     private bool _unsaved;
 
     /// <param name="selected">The rule to show first.</param>
-    public RulesWindow(MainViewModel model, RuleStore store, IReadOnlyList<Rule> rules, IReadOnlyList<PlannedFolder> structure, ILogger logger, string? selected = null)
+    /// <param name="templates">The rules that can become a filter.</param>
+    public RulesWindow(MainViewModel model, RuleStore store, IReadOnlyList<Rule> rules, IReadOnlyList<PlannedFolder> structure, ILogger logger, string? selected = null, IReadOnlyList<Rule>? templates = null)
     {
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(rules);
+        _templates = templates ?? [];
         _model = model;
         _store = store;
         _structure = structure;
         _logger = logger;
         InitializeComponent();
+        if (store.HoldsFilters)
+        {
+            NameFilters();
+        }
 
         // The graph needs room; the window stays inside the screen.
         Width = Math.Clamp(SystemParameters.WorkArea.Width * 0.9, Width, 1800);
@@ -78,12 +89,42 @@ public partial class RulesWindow : ChromeWindow
     /// <summary>Accounts whose mails on the server were changed by a run.</summary>
     public IReadOnlyCollection<MailAccount> ChangedAccounts => _changed;
 
+    /// <summary>The filter that the user wants to apply to the mail list, or null.</summary>
+    public string? AppliedFilter { get; private set; }
+
+    private bool IsForFilters => _store.HoldsFilters;
+
+    private string FileFilter => IsForFilters ? "Filter (*.json)|*.json|Filter als Code (*.py)|*.py" : "Regeln (*.json)|*.json|Regeln als Code (*.py)|*.py";
+
     /// <summary>The rules in their order, as the user has left them.</summary>
     public IEnumerable<Rule> Rules => _rows.Select(r => r.Rule);
 
     private RuleRow? Selected => RuleList.SelectedItem as RuleRow;
 
     private RuleRow CreateRow(Rule rule) => new(rule, () => OnEdited(false));
+
+    /// <summary>Turns the window for rules into one for filters.</summary>
+    private void NameFilters()
+    {
+        Title = "Filter";
+        AddButton.Content = "Neuer Filter";
+        TemplateButton.Visibility = ApplyButton.Visibility = Visibility.Visible;
+        TemplateButton.IsEnabled = _templates.Count > 0;
+        PlanTab.Visibility = UpButton.Visibility = DownButton.Visibility = Visibility.Collapsed;
+        EmptyText.Text = "Noch keine Filter. Mit „Neuer Filter“ beginnen, einen aus einer Regel machen oder Filter importieren.";
+        AutomationProperties.SetName(RuleList, "Filter");
+        Name(CopyButton, "Filter verdoppeln");
+        Name(DeleteButton, "Filter löschen");
+        AutomationProperties.SetName(NameBox, "Name des Filters");
+        HintAssist.SetHint(NameBox, "Name des Filters");
+        CodeView.ShowsFilters = true;
+
+        static void Name(Button button, string name)
+        {
+            button.ToolTip = name;
+            AutomationProperties.SetName(button, name);
+        }
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -103,6 +144,11 @@ public partial class RulesWindow : ChromeWindow
             e.Cancel = !MessageDialog.Confirm(this, "Die letzte Änderung konnte nicht gespeichert werden. Trotzdem schließen?", Title, "Schließen", "Zurück", StatusKind.Warning);
         }
 
+        if (e.Cancel)
+        {
+            AppliedFilter = null;
+        }
+
         base.OnClosing(e);
     }
 
@@ -114,7 +160,7 @@ public partial class RulesWindow : ChromeWindow
     {
         CodeView.Commit();
         if (CodeView.Unfinished is not { } rule || _rows.FirstOrDefault(r => r.Rule == rule) is not { } row
-            || MessageDialog.Confirm(this, $"Der geänderte Code der Regel „{row.Name}“ hat noch einen Fehler und ist nicht übernommen. {consequence}", Title, goOn, "Zum Code", StatusKind.Warning))
+            || MessageDialog.Confirm(this, $"Der geänderte Code {(IsForFilters ? "des Filters" : "der Regel")} „{row.Name}“ hat noch einen Fehler und ist nicht übernommen. {consequence}", Title, goOn, "Zum Code", StatusKind.Warning))
         {
             return false;
         }
@@ -132,12 +178,39 @@ public partial class RulesWindow : ChromeWindow
 
     private void OnAddClick(object sender, RoutedEventArgs e)
     {
-        Insert(_rows.Count, [new Rule { Name = "Neue Regel", IsEnabled = true, Steps = [RuleFormView.NewBranch()] }]);
-        ((RuleBranch)Selected!.Rule.Steps[0]).Then.Add(new RuleAction { Kind = RuleActionKind.Move });
+        RulePlace place = IsForFilters ? RulePlace.View : RulePlace.Server;
+        Insert(_rows.Count, [new Rule { Name = IsForFilters ? "Neuer Filter" : "Neue Regel", IsEnabled = !IsForFilters, Scope = new RuleScope { Place = place }, Steps = [RuleFormView.NewBranch()] }]);
+        ((RuleBranch)Selected!.Rule.Steps[0]).Then.Add(new RuleAction { Kind = RuleAction.KindsFor(place)[0] });
         OnEdited(true);
         Tabs.SelectedItem = Tabs.SelectedItem == PlanTab ? FormTab : Tabs.SelectedItem;
         NameBox.Focus();
         NameBox.SelectAll();
+    }
+
+    /// <summary>Lists the rules; the chosen one is added as a filter.</summary>
+    private void OnTemplateClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = TemplateButton, Placement = PlacementMode.Bottom };
+        foreach (Rule rule in _templates)
+        {
+            // As a header text an underscore would mark an access key.
+            var item = new MenuItem { Header = new TextBlock { Text = rule.Name } };
+            AutomationProperties.SetName(item, rule.Name);
+            item.Click += (_, _) => Insert(_rows.Count, [MailFilter.FromRule(rule)]);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private void OnApplyClick(object sender, RoutedEventArgs e)
+    {
+        CodeView.Commit();
+        if (Selected is { } row && MailFilter.IsUsable(row.Rule))
+        {
+            AppliedFilter = row.Rule.Id;
+            Close();
+        }
     }
 
     private void OnCopyClick(object sender, RoutedEventArgs e)
@@ -151,7 +224,7 @@ public partial class RulesWindow : ChromeWindow
 
     private void OnDeleteClick(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } row || !MessageDialog.Confirm(this, $"Regel „{row.Name}“ löschen? An den Mails ändert sich nichts.", Title, "Löschen", "Abbrechen", StatusKind.Warning))
+        if (Selected is not { } row || !MessageDialog.Confirm(this, $"{(IsForFilters ? "Filter" : "Regel")} „{row.Name}“ löschen? An den Mails ändert sich nichts.", Title, "Löschen", "Abbrechen", StatusKind.Warning))
         {
             return;
         }
@@ -192,8 +265,8 @@ public partial class RulesWindow : ChromeWindow
 
     private void OnImportClick(object sender, RoutedEventArgs e)
     {
-        const string title = "Regeln importieren";
-        var dialog = new OpenFileDialog { Title = title, Filter = "Regeln und Code (*.json;*.py)|*.json;*.py|" + FileFilter };
+        string title = IsForFilters ? "Filter importieren" : "Regeln importieren";
+        var dialog = new OpenFileDialog { Title = title, Filter = (IsForFilters ? "Filter" : "Regeln") + " und Code (*.json;*.py)|*.json;*.py|" + FileFilter };
         if (dialog.ShowDialog(this) != true)
         {
             return;
@@ -201,13 +274,13 @@ public partial class RulesWindow : ChromeWindow
 
         try
         {
-            List<Rule> rules = RuleStore.Import(dialog.FileName);
+            List<Rule> rules = RuleStore.Import(dialog.FileName, IsForFilters);
             string names = string.Join(Environment.NewLine, rules.Take(15).Select(r => $"• {r.Name}")) + (rules.Count > 15 ? $"{Environment.NewLine}… und {rules.Count - 15} weitere" : string.Empty);
             if (rules.Count == 0)
             {
-                MessageDialog.Show(this, "Die Datei enthält keine Regeln.", title);
+                MessageDialog.Show(this, $"Die Datei enthält keine {(IsForFilters ? "Filter" : "Regeln")}.", title);
             }
-            else if (MessageDialog.Confirm(this, $"{Count(rules.Count)} hinzufügen? Sie sind zuerst ausgeschaltet.{Environment.NewLine}{Environment.NewLine}{names}", title, "Hinzufügen", "Abbrechen"))
+            else if (MessageDialog.Confirm(this, $"{Count(rules.Count)} hinzufügen?{(IsForFilters ? string.Empty : " Sie sind zuerst ausgeschaltet.")}{Environment.NewLine}{Environment.NewLine}{names}", title, "Hinzufügen", "Abbrechen"))
             {
                 Insert(_rows.Count, rules);
             }
@@ -221,14 +294,14 @@ public partial class RulesWindow : ChromeWindow
 
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
-        const string title = "Regeln exportieren";
-        if (IsCodeUnfinished("Exportiert wird die Regel, wie sie gespeichert ist.", "Exportieren"))
+        string title = IsForFilters ? "Filter exportieren" : "Regeln exportieren";
+        if (IsCodeUnfinished("Exportiert wird, was gespeichert ist.", "Exportieren"))
         {
             return;
         }
 
         // The chosen type adds the extension; in the code view code comes first.
-        var dialog = new SaveFileDialog { Title = title, Filter = FileFilter, FilterIndex = Tabs.SelectedItem == CodeTab ? 2 : 1, FileName = "Regeln", DefaultExt = Tabs.SelectedItem == CodeTab ? "py" : "json" };
+        var dialog = new SaveFileDialog { Title = title, Filter = FileFilter, FilterIndex = Tabs.SelectedItem == CodeTab ? 2 : 1, FileName = IsForFilters ? "Filter" : "Regeln", DefaultExt = Tabs.SelectedItem == CodeTab ? "py" : "json" };
         if (dialog.ShowDialog(this) != true)
         {
             return;
@@ -236,7 +309,7 @@ public partial class RulesWindow : ChromeWindow
 
         try
         {
-            RuleStore.Export(dialog.FileName, [.. _rows.Select(r => r.Rule)]);
+            RuleStore.Export(dialog.FileName, [.. _rows.Select(r => r.Rule)], IsForFilters);
             MessageDialog.Show(this, $"{Count(_rows.Count)} exportiert.", title, StatusKind.Ok);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -296,6 +369,7 @@ public partial class RulesWindow : ChromeWindow
         EmptyText.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ExportButton.IsEnabled = _rows.Count > 0;
         CopyButton.IsEnabled = DeleteButton.IsEnabled = index >= 0;
+        ApplyButton.IsEnabled = Selected is { ProblemText: null };
         UpButton.IsEnabled = index > 0;
         DownButton.IsEnabled = index >= 0 && index < _rows.Count - 1;
     }
@@ -422,7 +496,7 @@ public partial class RulesWindow : ChromeWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "The rules could not be saved.");
-            SelectionText.Text = $"Die Regeln konnten nicht gespeichert werden: {ex.Message}";
+            SelectionText.Text = $"Die {(IsForFilters ? "Filter" : "Regeln")} konnten nicht gespeichert werden: {ex.Message}";
             return false;
         }
     }
@@ -649,5 +723,5 @@ public partial class RulesWindow : ChromeWindow
         StateText.Text = text;
     }
 
-    private static string Count(int rules) => rules == 1 ? "1 Regel" : $"{rules:N0} Regeln";
+    private string Count(int rules) => IsForFilters ? $"{rules:N0} Filter" : rules == 1 ? "1 Regel" : $"{rules:N0} Regeln";
 }

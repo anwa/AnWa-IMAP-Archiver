@@ -7,6 +7,9 @@ public enum RulePlace
 {
     Server,
     Archive,
+
+    /// <summary>The mails that the list shows, on the server or in the archive. Such a rule is a filter and never runs.</summary>
+    View,
 }
 
 /// <summary>Which folders of a mailbox a rule looks at.</summary>
@@ -67,6 +70,9 @@ public enum RuleActionKind
 
     /// <summary>The mail stays in its folder, and no later rule applies.</summary>
     Keep,
+
+    /// <summary>The only action of a filter: the list shows the mail.</summary>
+    Show,
 }
 
 /// <summary>Mailboxes and folders of a rule. No account means all accounts.</summary>
@@ -98,6 +104,10 @@ public sealed class Rule
     public bool IsEnabled { get; set; }
 
     public RuleScope Scope { get; set; } = new();
+
+    /// <summary>True for a filter of the mail list, which has the same blocks as a rule.</summary>
+    [JsonIgnore]
+    public bool IsFilter => Scope?.Place == RulePlace.View;
 
     public List<RuleStep> Steps { get; set; } = [];
 
@@ -159,10 +169,18 @@ public sealed class RuleAction : RuleStep
 
     /// <summary>True when the action decides where the mail is afterwards; it ends the evaluation of all rules.</summary>
     [JsonIgnore]
-    public bool IsPlacement => Kind is RuleActionKind.Move or RuleActionKind.Archive or RuleActionKind.Trash or RuleActionKind.Keep;
+    public bool IsPlacement => Kind is RuleActionKind.Move or RuleActionKind.Archive or RuleActionKind.Trash or RuleActionKind.Keep or RuleActionKind.Show;
 
     [JsonIgnore]
     public bool HasFolder => Kind is RuleActionKind.Move or RuleActionKind.Copy or RuleActionKind.Archive;
+
+    /// <summary>The actions that a place has; the first one is the default.</summary>
+    public static IReadOnlyList<RuleActionKind> KindsFor(RulePlace place) => place switch
+    {
+        RulePlace.View => [RuleActionKind.Show],
+        RulePlace.Archive => [RuleActionKind.Move, RuleActionKind.Keep],
+        _ => [.. Enum.GetValues<RuleActionKind>().Where(k => k != RuleActionKind.Show)],
+    };
 }
 
 /// <summary>A condition with the steps for both results. A branch is the last step of its list.</summary>

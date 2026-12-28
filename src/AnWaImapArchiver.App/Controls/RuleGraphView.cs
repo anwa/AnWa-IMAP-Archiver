@@ -164,7 +164,7 @@ public sealed class RuleGraphView : UserControl
             Draw();
             ShowDetails();
         }));
-        tools.Children.Add(Switch(PackIconKind.ArrowExpandAll, "Große Fläche: Liste der Regeln ausblenden", false, on =>
+        tools.Children.Add(Switch(PackIconKind.ArrowExpandAll, "Große Fläche: Liste links ausblenden", false, on =>
         {
             IsExpanded = on;
             ExpandedChanged?.Invoke(this, EventArgs.Empty);
@@ -257,7 +257,7 @@ public sealed class RuleGraphView : UserControl
             return;
         }
 
-        IEnumerable<string> names = Enum.GetValues<RuleActionKind>().Where(k => _rule.Scope.Place == RulePlace.Server || k is RuleActionKind.Move or RuleActionKind.Keep).Select(k => k.ToString());
+        IEnumerable<string> names = RuleAction.KindsFor(_rule.Scope.Place).Select(k => k.ToString());
         foreach (string name in new[] { nameof(RuleBranch), nameof(RuleCheck) }.Concat(Enum.GetNames<RuleGroupMode>()).Concat(names))
         {
             string title = name switch
@@ -1183,6 +1183,11 @@ public sealed class RuleGraphView : UserControl
 
     private string DescribeScope(RuleScope scope)
     {
+        if (scope.Place == RulePlace.View)
+        {
+            return "Mails in der Liste";
+        }
+
         string accounts = scope.Accounts.Count switch { 0 => "alle Konten", 1 => _editor!.AccountName(scope.Accounts[0]), var count => $"{count} Konten" };
         string folders = scope.Folders switch { RuleFolders.Inbox => "Posteingang", RuleFolders.All => "Alle eigenen Ordner", _ => scope.ChosenFolders.Count == 0 ? "Noch kein Ordner" : RuleText.Join(scope.ChosenFolders) };
         return $"{folders}{(scope.Place == RulePlace.Archive ? " im Archiv" : string.Empty)}, {accounts}";

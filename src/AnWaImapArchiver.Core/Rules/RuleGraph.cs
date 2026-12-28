@@ -96,7 +96,7 @@ public static partial class RuleGraph
         ArgumentNullException.ThrowIfNull(to);
         if (!PortsOf(from).Contains(port))
         {
-            return "Nach diesem Baustein geht es nicht weiter: Die Mail hat ihren Platz.";
+            return "Nach diesem Baustein geht es nicht weiter: Über die Mail ist entschieden.";
         }
 
         (List<RuleStep> list, int index) = Find(rule, to);

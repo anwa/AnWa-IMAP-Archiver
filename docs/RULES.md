@@ -85,7 +85,20 @@ def rechnungen(mail):
 - What stands below an `if` at the same level follows on every way that is still open. The graph has no blocks with two inputs, so every way gets its own copy.
 - Code that the store could not load again, because it is nested too deeply, is refused (`RuleStore.CanStore`).
 
+## Filters of the mail list
+
+A filter has the blocks of a rule with the place `RulePlace.View` and the only action "Anzeigen" (`RuleActionKind.Show`). It decides which mails of the list are shown.
+
+- A filter has no mailboxes and folders of its own; it tests the mails of the chosen account and folder. In the archive these are the rows that the search has found.
+- `MailFilter` only reads. It takes what the list knows, and loads headers and texts only of mails that are not decided without them. Every mail is tested once per filter.
+- A mail without a clear answer is hidden and counted above the list. Until a mail is tested it is hidden, too, so that nobody selects a mail that does not match.
+- A rule stands for a filter through `MailFilter.FromRule`: every first action on a way becomes "Anzeigen", and the scope is left out. The rule itself does not run and is not changed.
+- `RulePlanner` never takes a filter, and the stores and the code refuse the other kind.
+- Code starts with `@filter("Name")` instead of `@regel(…)`, without other settings, and has the action `anzeigen()`.
+
 ## Storage
+
+- `filters.json` keeps the filters in the same way as `rules.json`, with a format name of its own (`FilterStore`).
 
 - `rules.json` in the user data folder, written through `JsonFile.WriteAtomically`.
 - Export and import use the same model with a format name and a version. An import shows its rules first, and imported rules are switched off.

@@ -43,8 +43,11 @@ public sealed class MailboxSession(IMailConnector connector, MailAccount account
         return new MailboxTotals(folders.Count, messages, bytes, DateTimeOffset.Now);
     }
 
-    /// <summary>State of all messages of a folder, newest first. <paramref name="progress"/> gets the number of loaded messages.</summary>
-    public async Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(ServerFolder folder, IProgress<int>? progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// State of all messages of a folder, newest first. <paramref name="progress"/> gets the number of loaded messages. The
+    /// attachments are only known with <paramref name="withStructure"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<ServerMessage>> GetMessagesAsync(ServerFolder folder, IProgress<int>? progress, CancellationToken cancellationToken, bool withStructure = true)
     {
         ArgumentNullException.ThrowIfNull(folder);
         var result = new List<ServerMessage>(folder.Sizes.Count);
@@ -55,7 +58,7 @@ public sealed class MailboxSession(IMailConnector connector, MailAccount account
             result.AddRange(await RunAsync(async connection =>
             {
                 await OpenAsync(connection, folder, cancellationToken).ConfigureAwait(false);
-                return await connection.GetMessagesAsync(batch, withStructure: true, cancellationToken).ConfigureAwait(false);
+                return await connection.GetMessagesAsync(batch, withStructure, cancellationToken).ConfigureAwait(false);
             }, cancellationToken).ConfigureAwait(false));
             progress?.Report(result.Count);
         }
@@ -68,6 +71,13 @@ public sealed class MailboxSession(IMailConnector connector, MailAccount account
     {
         await OpenAsync(connection, folder, cancellationToken).ConfigureAwait(false);
         return await connection.SearchTextAsync(text, cancellationToken).ConfigureAwait(false);
+    }, cancellationToken);
+
+    /// <summary>Some headers of messages; the value is null when a message does not have the header.</summary>
+    public Task<IReadOnlyDictionary<uint, IReadOnlyDictionary<string, string?>>> GetHeadersAsync(ServerFolder folder, IReadOnlyList<uint> uids, IReadOnlyCollection<string> names, CancellationToken cancellationToken) => RunAsync(async connection =>
+    {
+        await OpenAsync(connection, folder, cancellationToken).ConfigureAwait(false);
+        return await connection.GetHeadersAsync(uids, names, cancellationToken).ConfigureAwait(false);
     }, cancellationToken);
 
     /// <summary>The original message, or null when it no longer exists.</summary>

@@ -5,6 +5,7 @@ using System.Windows.Data;
 
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Mail;
+using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
 
 using MaterialDesignThemes.Wpf;
@@ -141,7 +142,10 @@ public sealed class MailRow(FolderItem folder, long key, string subject, string 
 
     public string FolderName => Folder.Name;
 
-    public string? ArchivePath { get; init; }
+    public string? ArchivePath => Source.ArchivePath;
+
+    /// <summary>What an advanced filter tests.</summary>
+    public required FilterMail Source { get; init; }
 
     public bool IsChecked
     {
@@ -171,6 +175,23 @@ public sealed class RowCollection : ObservableCollection<MailRow>
         OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
     }
+}
+
+/// <summary>
+/// Entry of the advanced filters: a filter, a rule that stands for one, or none when <c>Filter</c> and <c>Id</c> are null. An
+/// incomplete one has no <c>Filter</c> and cannot be chosen.
+/// </summary>
+public sealed class FilterChoice(string? id, string name, Rule? filter)
+{
+    public string? Id { get; } = id;
+
+    public string Name { get; } = name;
+
+    public Rule? Filter { get; } = filter;
+
+    public bool CanChoose => Id is null || Filter is not null;
+
+    public override string ToString() => Name;
 }
 
 /// <summary>Entry of the size filter.</summary>
@@ -309,6 +330,12 @@ public sealed class BrowserViewModel : Observable
     public async Task ShowAsync(AccountItem? account, MailArchive? archive, IReadOnlyDictionary<string, string> accountNames)
     {
         _account = account;
+        if (_archive != archive && _filter is not null)
+        {
+            // Results are remembered by the file, which is another one in another archive.
+            _filter = new MailFilter(_chosen.Filter!, _logger);
+        }
+
         _archive = archive;
         _accountNames = accountNames;
         RaiseSource();
@@ -573,6 +600,11 @@ public sealed class BrowserViewModel : Observable
         _loading.Cancel();
         IsLoading = false;
         LoadError = "Das Laden wurde abgebrochen.";
+        if (_filter is not null)
+        {
+            // Shows what the filter has found so far.
+            RefreshFilter();
+        }
     }
 
     /// <summary>Loads the mails of the selected folder.</summary>
@@ -597,6 +629,11 @@ public sealed class BrowserViewModel : Observable
                 ProgressUnknown = true;
                 LoadText = "Mails werden geladen …";
                 (rows, total) = IsServer ? await ReadServerRowsAsync(folder, cancellation) : await ReadArchiveRowsAsync(folder, cancellation);
+            }
+
+            if (_filter is { } filter && number == _loadNumber)
+            {
+                await ApplyFilterAsync(filter, rows, cancellation);
             }
 
             if (number != _loadNumber)
@@ -640,6 +677,7 @@ public sealed class BrowserViewModel : Observable
     {
         FolderItem[] parts = [.. (folder.IsAll ? folder.Parts : [folder]).Where(f => f.Server is not null)];
         MailboxSession session = await SessionAsync();
+        string identity = _account!.Identity!;
         int total = parts.Sum(p => p.Count);
         int before = 0;
         foreach (FolderItem part in parts)
@@ -657,7 +695,16 @@ public sealed class BrowserViewModel : Observable
                     }
                 });
                 IReadOnlyList<ServerMessage> messages = await Task.Run(() => session.GetMessagesAsync(part.Server!, progress, cancellation), cancellation);
-                part.Rows = [.. messages.Select(m => new MailRow(part, m.Uid, m.Subject, m.Sender, m.Recipients, m.ReceivedAt, m.Size, m.HasAttachments, !m.IsSeen, m.IsFlagged, part.Archived.Contains(m.Uid), SelectionChanged))];
+                part.Rows = [.. messages.Select(m => new MailRow(part, m.Uid, m.Subject, m.Sender, m.Recipients, m.ReceivedAt, m.Size, m.HasAttachments, !m.IsSeen, m.IsFlagged, part.Archived.Contains(m.Uid), SelectionChanged)
+                {
+                    Source = new FilterMail
+                    {
+                        Identity = identity,
+                        Folder = part.Server,
+                        Uid = m.Uid,
+                        Facts = new MailFacts { Subject = m.Subject, Sender = m.Sender, Recipients = m.Recipients, Size = m.Size, Date = m.ReceivedAt, HasAttachments = m.HasAttachments, IsUnread = !m.IsSeen, IsFlagged = m.IsFlagged },
+                    },
+                })];
             }
 
             before += part.Count;
@@ -679,7 +726,15 @@ public sealed class BrowserViewModel : Observable
         return await Task.Run<(IReadOnlyList<MailRow>, int)>(() =>
         {
             SearchResult result = archive.Index.Search(request);
-            return ([.. result.Messages.Where(m => parts.ContainsKey(m.FolderId)).Select(m => new MailRow(parts[m.FolderId], m.Id, m.Subject, m.Sender, m.Recipients, m.Date, m.Size, m.HasAttachments, false, false, true, SelectionChanged) { ArchivePath = m.Path })],
+            return ([.. result.Messages.Where(m => parts.ContainsKey(m.FolderId)).Select(m => new MailRow(parts[m.FolderId], m.Id, m.Subject, m.Sender, m.Recipients, m.Date, m.Size, m.HasAttachments, false, false, true, SelectionChanged)
+                {
+                    Source = new FilterMail
+                    {
+                        Identity = parts[m.FolderId].Indexed!.AccountIdentity,
+                        ArchivePath = m.Path,
+                        Facts = new MailFacts { Subject = m.Subject, Sender = m.Sender, Recipients = m.Recipients, Size = m.Size, Date = m.Date, HasAttachments = m.HasAttachments },
+                    },
+                })],
                 result.TotalCount);
         }, cancellation);
     }
@@ -763,8 +818,84 @@ public sealed class BrowserViewModel : Observable
         set => SetFilter(ref field, value);
     }
 
+    private static readonly FilterChoice s_noFilter = new(null, "Ohne erweiterten Filter", null);
+    private FilterChoice _chosen = s_noFilter;
+    private MailFilter? _filter;
+
+    /// <summary>The advanced filters and the rules that can stand for one.</summary>
+    public IReadOnlyList<FilterChoice> FilterChoices
+    {
+        get;
+        private set => Set(ref field, value);
+    } = [s_noFilter];
+
+    public FilterChoice ChosenFilter
+    {
+        get => _chosen;
+        set
+        {
+            // The list loses its selection for a moment when its entries are replaced.
+            if (value is null || value == _chosen || !value.CanChoose)
+            {
+                return;
+            }
+
+            bool isSame = value.Id == _chosen.Id && value.Filter is not null && _chosen.Filter is not null && RuleCode.Write(value.Filter) == RuleCode.Write(_chosen.Filter);
+            _chosen = value;
+            Raise(nameof(ChosenFilter));
+            if (!isSame)
+            {
+                _filter = value.Filter is { } filter ? new MailFilter(filter, _logger) : null;
+
+                // Until a mail is tested it is hidden, so that nobody selects one that does not match.
+                RefreshFilter();
+                if (_allFolders.Count > 0)
+                {
+                    // Folders that are still loading apply the filter when they are there.
+                    _ = LoadRowsAsync();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows changed filters and rules for the choice. The chosen one stays with its new content; one that is gone or
+    /// incomplete is no longer applied. <paramref name="apply"/> is the ID of a filter to choose.
+    /// </summary>
+    public void SetFilters(IEnumerable<Rule> filters, IEnumerable<Rule> rules, string? apply = null)
+    {
+        string? id = apply is null ? _chosen.Id : FilterId(apply);
+        FilterChoices = [s_noFilter, .. filters.Select(f => Create(FilterId(f.Id), f.Name, f)), .. rules.Select(r => Create("Regel:" + r.Id, "Regel: " + r.Name, MailFilter.FromRule(r)))];
+        ChosenFilter = FilterChoices.FirstOrDefault(c => c.Id == id && c.CanChoose) ?? s_noFilter;
+        Raise(nameof(ChosenFilter));
+
+        static FilterChoice Create(string id, string name, Rule filter) => MailFilter.IsUsable(filter) ? new(id, name, filter) : new(id, $"{name} (unvollständig)", null);
+    }
+
+    /// <summary>The ID of the entry for a filter; a rule can have the same number.</summary>
+    public static string FilterId(string id) => "Filter:" + id;
+
+    /// <summary>Tests the mails with the advanced filter, which may load headers or texts for it.</summary>
+    private async Task ApplyFilterAsync(MailFilter filter, IReadOnlyList<MailRow> rows, CancellationToken cancellation)
+    {
+        LoadText = $"Filter „{filter.Name}“ prüft {Format.Mails(rows.Count)} …";
+        ProgressUnknown = true;
+        var progress = new Progress<int>(done =>
+        {
+            if (!cancellation.IsCancellationRequested)
+            {
+                LoadText = $"Filter „{filter.Name}“: {done:N0} von {rows.Count:N0} Mails geprüft";
+                ProgressUnknown = false;
+                ProgressValue = 100.0 * done / Math.Max(rows.Count, 1);
+            }
+        });
+        var sources = new FilterSources(_archive, IsServer ? await SessionAsync() : null, [.. _allFolders.Select(f => f.Server).OfType<ServerFolder>().Where(f => f.Folder.Role == FolderRole.Sent)]);
+        await Task.Run(() => filter.ApplyAsync([.. rows.Select(r => r.Source)], sources, progress, cancellation), cancellation);
+    }
+
     public void ClearFilters()
     {
+        ChosenFilter = s_noFilter;
         SearchText = string.Empty;
         MinimumSize = SizeOptions[0];
         From = null;
@@ -847,6 +978,7 @@ public sealed class BrowserViewModel : Observable
         && (!OnlyWithAttachments || row.HasAttachments)
         && (!OnlyUnread || !IsServer || row.IsUnread)
         && (!OnlyNotArchived || !IsServer || !row.IsArchived)
+        && (_filter is not { } filter || (filter.TryGet(row.Source, out bool? isShown) && isShown == true))
         && (From is null || row.Date >= From.Value.Date)
         && (To is null || row.Date < To.Value.Date.AddDays(1))
         && (!IsServer || (_serverMatches is { } matches ? matches.Contains((row.Folder, row.Key)) : MatchesText(row)));
@@ -859,8 +991,33 @@ public sealed class BrowserViewModel : Observable
         long size = View.Cast<MailRow>().Sum(r => r.Size);
         ResultText = $"{Format.Mails(View.Count)}, {Format.Size(size)}"
             + (_limited is { } total ? $" – die neuesten {MaxArchiveRows:N0} von {total:N0}" : View.Count < Rows.Count ? $" (von {Rows.Count:N0})" : string.Empty)
-            + (_serverMatches is not null ? " – Volltextsuche" : string.Empty);
+            + (_serverMatches is not null ? " – Volltextsuche" : string.Empty)
+            + DescribeFilter();
         Raise(nameof(VisibleChecked));
+    }
+
+    /// <summary>Mails that the advanced filter hides without a clear answer must not go unnoticed.</summary>
+    private string DescribeFilter()
+    {
+        if (_filter is not { } filter)
+        {
+            return string.Empty;
+        }
+
+        int open = 0, unclear = 0;
+        foreach (MailRow row in Rows)
+        {
+            if (!filter.TryGet(row.Source, out bool? isShown))
+            {
+                open++;
+            }
+            else if (isShown is null)
+            {
+                unclear++;
+            }
+        }
+
+        return $" – Filter „{filter.Name}“" + (open > 0 ? $", {open:N0} noch nicht geprüft" : string.Empty) + (unclear > 0 ? $", {unclear:N0} unklar und ausgeblendet" : string.Empty);
     }
 
     #endregion

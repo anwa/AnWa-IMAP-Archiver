@@ -72,6 +72,7 @@ public partial class App : Application
         builder.Services.AddSingleton<ServerCleanup>();
         builder.Services.AddSingleton<ServerFlags>();
         builder.Services.AddSingleton<RuleStore>();
+        builder.Services.AddSingleton<FilterStore>();
         builder.Services.AddSingleton<RulePlanner>();
         builder.Services.AddSingleton<RuleRunner>();
         // Another data folder of Thunderbird can be configured, for example for a portable version or for tests.

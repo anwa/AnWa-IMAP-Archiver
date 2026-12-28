@@ -97,7 +97,14 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 - [x] Export to and import from `*.py`
 - [ ] Tested by the user
 
-## M14 – Rules and Thunderbird (v0.14.0)
+## M14 – Advanced filters (`feature/mail-filter`, v0.14.0)
+
+- [x] Filters for the mail list with the editor of the rules: form, graph and code
+- [x] Rules chosen as a filter, and turned into a filter of their own
+- [x] Filters saved, exported and imported apart from the rules
+- [ ] Tested by the user with real accounts
+
+## M15 – Rules and Thunderbird (v0.15.0)
 
 - [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
 
