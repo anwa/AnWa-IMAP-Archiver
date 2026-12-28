@@ -63,6 +63,24 @@ public sealed record MessageContent(
         MarkAsDownloaded(targetPath);
     }
 
+    /// <summary>Decoded values of headers by name; several with the same name are joined, and a missing one is null.</summary>
+    internal static IReadOnlyDictionary<string, string?> HeadersOf(HeaderList headers, IEnumerable<string> names) =>
+        names.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(n => n, n => headers.Contains(n)
+            ? string.Join("\n", headers.Where(h => h.Field.Equals(n, StringComparison.OrdinalIgnoreCase)).Select(h => h.Value)) : null, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Headers of a message file, or null when it is not valid MIME.</summary>
+    public static IReadOnlyDictionary<string, string?>? ReadHeaders(Stream stream, IEnumerable<string> names)
+    {
+        try
+        {
+            return HeadersOf(HeaderList.Load(stream), names);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Writes the mark of the web; file systems without alternate streams have none.</summary>
     public static void MarkAsDownloaded(string path)
     {

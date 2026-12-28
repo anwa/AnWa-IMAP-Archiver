@@ -3,6 +3,8 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
+using AnWaImapArchiver.Core.Archive;
+
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
@@ -196,6 +198,29 @@ public sealed class ImapConnector : IMailConnector
 
             IList<IMessageSummary> summaries = await Open.FetchAsync(ToUniqueIds(uids), MessageSummaryItems.UniqueId | MessageSummaryItems.Size, cancellationToken).ConfigureAwait(false);
             return summaries.DistinctBy(s => s.UniqueId.Id).ToDictionary(s => s.UniqueId.Id, s => (long)(s.Size ?? 0));
+        });
+
+        public Task<IReadOnlyDictionary<uint, IReadOnlyDictionary<string, string?>>> GetHeadersAsync(IReadOnlyList<uint> uids, IReadOnlyCollection<string> names, CancellationToken cancellationToken) =>
+            Run<IReadOnlyDictionary<uint, IReadOnlyDictionary<string, string?>>>(async () =>
+            {
+                if (uids.Count == 0)
+                {
+                    return new Dictionary<uint, IReadOnlyDictionary<string, string?>>();
+                }
+
+                IList<IMessageSummary> summaries = await Open.FetchAsync(ToUniqueIds(uids), new FetchRequest(MessageSummaryItems.UniqueId, names), cancellationToken).ConfigureAwait(false);
+                return summaries.Where(s => s.Headers is not null).DistinctBy(s => s.UniqueId.Id).ToDictionary(s => s.UniqueId.Id, s => MessageContent.HeadersOf(s.Headers!, names));
+            });
+
+        public Task AddFlagsAsync(IReadOnlyList<uint> uids, bool flagged, bool seen, CancellationToken cancellationToken) => Run(async () =>
+        {
+            MessageFlags flags = (flagged ? MessageFlags.Flagged : 0) | (seen ? MessageFlags.Seen : 0);
+            if (flags != 0 && uids.Count > 0)
+            {
+                await Open.AddFlagsAsync(ToUniqueIds(uids), flags, true, cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
         });
 
         public Task<IReadOnlyList<uint>> SearchTextAsync(string text, CancellationToken cancellationToken) => Run<IReadOnlyList<uint>>(async () =>

@@ -3,6 +3,7 @@ using System.ComponentModel;
 
 using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Mail;
+using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
 using AnWaImapArchiver.Core.Thunderbird;
 using AnWaImapArchiver.Services;
@@ -22,7 +23,7 @@ namespace AnWaImapArchiver.ViewModels;
 /// time; the properties are changed on the UI thread only.
 /// </summary>
 public sealed class MainViewModel(ISettingsService settings, AccountStore accountStore, ICredentialStore credentials, IUserDataLocation userData,
-    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ServerMove move, ArchiveMove archiveMove, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
+    IMailConnector connector, ArchiveRunner runner, ArchiveMaintenance maintenance, ServerDeletion deletion, ServerMove move, ArchiveMove archiveMove, RulePlanner rulePlanner, RuleRunner ruleRunner, ThunderbirdCache thunderbird, BrowserViewModel browser, ILogger<MainViewModel> logger) : Observable
 {
     private List<MailAccount> _accounts = [];
     private List<ArchivedAccount> _archivedAccounts = [];
@@ -369,8 +370,8 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             : archiveMove.CreateFolders(OpenedArchive, new ArchivedAccount(account.Identity, account.ArchiveName ?? account.Name), planned, cancellation), cancellation);
     }
 
-    /// <summary>Shows the folders again after the structure was changed; <paramref name="changed"/> are the accounts with new folders on the server.</summary>
-    public async Task RefreshAfterStructureAsync(IReadOnlyList<MailAccount> changed)
+    /// <summary>Shows the folders again after the structure window or the rules; <paramref name="changed"/> are the accounts that are different on the server.</summary>
+    public async Task RefreshAfterChangesAsync(IReadOnlyList<MailAccount> changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
         if (changed.Count > 0)
@@ -384,6 +385,67 @@ public sealed class MainViewModel(ISettingsService settings, AccountStore accoun
             await ReloadAsync();
         }
     }
+
+    #region Rules
+
+    /// <summary>The mailboxes that a rule can name; those that are only in the archive say so.</summary>
+    public IReadOnlyList<MoveAccount> RuleTargets =>
+        [.. ArchiveAccounts.Select(a => (Archived: a, Account: _accounts.FirstOrDefault(s => s.Identity == a.Identity))).Select(a => new MoveAccount(a.Account is null ? $"{a.Archived.Name} (nur Archiv)" : a.Archived.Name, a.Archived.Identity, a.Account))];
+
+    /// <summary>Folder names to choose from in a rule: the planned ones, those of the archive and those that rules already name.</summary>
+    public IReadOnlyList<string> GetRuleFolders(IEnumerable<Rule> rules, IReadOnlyList<PlannedFolder> structure)
+    {
+        IEnumerable<string> archived = Archive?.Index.GetFolders().Select(f => string.Join(FolderStructure.Separator, f.Path)) ?? [];
+        IEnumerable<string> used = rules.SelectMany(r => RuleGraph.AllSteps(r).OfType<RuleAction>().Select(a => a.Folder).OfType<string>());
+        return [.. structure.Select(f => f.Folder), .. archived.Concat(used).Distinct(StringComparer.CurrentCultureIgnoreCase).Where(f => !structure.Any(s => FolderStructure.IsSame(s.Folder, f))).Order(StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>The dry run for a mailbox, or for all when <paramref name="identity"/> is null. It changes nothing.</summary>
+    public Task<RulePlan> PlanRulesAsync(IEnumerable<Rule> rules, RulePlace place, string? identity, IReadOnlyList<PlannedFolder> structure, IProgress<ArchiveProgress> progress, CancellationToken cancellation)
+    {
+        // The window can change the rules while the dry run works.
+        List<Rule> copy = RuleStore.Copy(rules);
+        RuleAccounts context = RuleContext(structure);
+        MailArchive? archive = Archive;
+        ArchivedAccount[] archived = [.. ArchiveAccounts.Where(a => identity is null || a.Identity == identity)];
+        return Task.Run(() => place == RulePlace.Server
+            ? rulePlanner.PlanServerAsync(archive, copy, [.. context.All.Where(a => identity is null || a.Identity == identity)], context, progress, cancellation)
+            : Task.FromResult(rulePlanner.PlanArchive(archive ?? throw new ArchiveException("Es ist kein Archiv geöffnet."), copy, archived, context, progress, cancellation)), cancellation);
+    }
+
+    /// <summary>Carries out mails of a dry run and keeps the result for the account list.</summary>
+    public async Task<RuleRunResult> RunRulesAsync(RulePlace place, IReadOnlyList<PlannedMail> mails, IReadOnlyList<PlannedFolder> structure, IProgress<string> progress, CancellationToken cancellation)
+    {
+        RuleAccounts context = RuleContext(structure);
+        IReadOnlyList<ArchivedAccount> archived = ArchiveAccounts;
+        MailArchive? archive = Archive;
+        RuleRunResult result = await Task.Run(() => place == RulePlace.Server
+            ? ruleRunner.RunServerAsync(archive, mails, context, progress, cancellation)
+            : Task.FromResult(ruleRunner.RunArchive(archive ?? throw new ArchiveException("Es ist kein Archiv geöffnet."), mails, archived, progress, cancellation)), cancellation);
+        foreach (RuleAccountResult account in place == RulePlace.Server ? result.Accounts : [])
+        {
+            if (account.Changed > 0 && _accounts.FirstOrDefault(a => a.Identity == account.Identity) is { } own)
+            {
+                SaveChange(own.Id, $"{Format.Saved(account.SavedBytes)}Regeln: {Describe(account)}", account.Problems.Count == 0);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>What a run has done in a mailbox, as a German text.</summary>
+    public static string Describe(RuleAccountResult account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        string[] parts = [.. new[] { (account.Moved, "verschoben"), (account.Archived, "archiviert"), (account.Trashed, "in den Papierkorb gelegt"), (account.Copied, "kopiert"), (account.Flagged, "markiert oder als gelesen gekennzeichnet") }
+            .Where(p => p.Item1 > 0).Select(p => $"{p.Item1:N0} {p.Item2}")];
+        return parts.Length == 0 ? "nichts geändert" : string.Join(", ", parts);
+    }
+
+    private RuleAccounts RuleContext(IReadOnlyList<PlannedFolder> structure) =>
+        new([.. _accounts], a => credentials.Read(a.Id) ?? throw new MailException($"Für das Konto „{a.Name}“ ist kein Passwort gespeichert.")) { Structure = structure };
+
+    #endregion
 
     private MailArchive OpenedArchive => Archive ?? throw new ArchiveException("Es ist kein Archiv geöffnet.");
 

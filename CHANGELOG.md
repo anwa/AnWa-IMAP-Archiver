@@ -2,6 +2,14 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.10.0 (2026-12-28)
+
+- New: the window "Regeln" sorts mails on the server and in the archive. A rule has nested conditions (all, any, none) on sender, recipient, subject, text, any header, attachment, contact, size, age and state, with "then" and "else". It moves, copies, archives, flags, marks as read, puts into the trash or keeps a mail.
+- New: rules are edited in a form or as connected blocks. Both show the same rule.
+- New: a dry run shows for every mail what would happen and why, also where several rules match. Only what it has shown is carried out, for all rules or a single one. Rules never run by themselves.
+- New: the folder structure shows how many rules use a folder and opens them. Rules follow a renamed folder, and a removed one needs a replacement.
+- New: rules can be exported to a JSON file and imported from one. Imported rules are switched off at first.
+
 ## v0.9.0 (2026-12-28)
 
 - New: the window "Ordnerstruktur" keeps a planned folder structure with a description for every folder. It compares the structure with an account on the server or in the archive, shows which folders are missing or additional, and creates the chosen missing ones after a confirmation. Existing folders and mails are not touched.

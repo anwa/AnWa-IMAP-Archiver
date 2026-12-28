@@ -70,6 +70,8 @@
                                                                      Style="{StaticResource AnWaSoft.StatusIcon}" aw:StatusAssist.Kind="{Binding StatusKind}" Visibility="{Binding StatusVisibility}" />
                                             <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Style="{StaticResource AnWaSoft.StatusText}" aw:StatusAssist.Kind="{Binding StatusKind}" />
                                         </StackPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignFlatButton}" Height="26" Padding="8,0" Margin="8,0,0,0" VerticalAlignment="Center" Content="{Binding RuleText}"
+                                                Visibility="{Binding RuleVisibility}" Click="OnRulesClick" ToolTip="Regeln zeigen, die sich auf diesen Ordner beziehen" AutomationProperties.Name="{Binding RuleName}" />
                                         <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" Margin="{Binding Indent}" VerticalAlignment="Center" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />

@@ -1,0 +1,61 @@
+# Rules
+
+Design of the rules of milestone M10. The user confirmed the draft on 2026-12-28; rules are started by hand only.
+
+## Model
+
+A rule set is an ordered list. A rule has a stable ID, a name, a switch, a scope and a list of steps.
+
+- **Scope:** mailboxes (`MailAccount.Identity`) and folders, or folders of the archive.
+- **Step:** an action, or a branch with a condition, "then" steps and "else" steps. Branches can be nested.
+- **Condition:** a group (all, any, none) of conditions and groups, or one test on a property.
+
+| Property | Tests |
+|---|---|
+| Sender, recipient, subject, text | contains one of, is exactly, begins with |
+| Any header | present, missing, contains |
+| Attachment, unread, flagged, sender is a contact | yes, no |
+| Size, age | greater, less |
+
+"Contact" means an address that the user has written to, taken from the sent folders. The list stays on the computer.
+
+A property that is unknown, for example text that is not loaded, is neither true nor false. A mail whose result depends on it is reported and not touched. "None" must not turn an unknown value into a match.
+
+## Order
+
+- The first rule that gives a mail a place wins: move, archive, trash, or keep in the folder.
+- Flag, mark as read and copy do not end the evaluation by themselves.
+- A rule that would also have matched is shown as an overlap in the dry run.
+- A mail without a matching rule stays where it is.
+
+## Actions and safety
+
+| Action | Code that does the work |
+|---|---|
+| Move, copy on the server | `ServerMove`; a copy leaves out mails that the target already has |
+| Archive | the archive run, with its complete check before an original is deleted |
+| Trash | `ServerMove` into the trash folder; permanent deletion is not an action of a rule |
+| Move in the archive | `ArchiveMove` |
+| Flag, mark as read | `ServerFlags`, which only adds flags |
+
+- `RuleEvaluator` is a pure function: rules and mail data in, decision out. It has no access to a server or to files.
+- `RulePlanner` reads what the rules need, and the text of a mail only when it decides. `RuleRunner` carries out mails of the plan through the classes above.
+- An enabled rule with a problem (`RuleValidation`) stops the dry run, because it would change what the later rules get.
+- Every run starts with the dry run. Only the plan that the user has seen is carried out, with the exact UIDs; UIDVALIDITY, Message-ID, size and flags are checked again, and a mail that has changed stays.
+- A mail whose target folder is missing stays, and no later rule takes it. Folders are created in the structure window only.
+- Flags and copies come before the mail is moved. A mail whose copy is not certain stays.
+- In the archive only "move" and "keep" exist; unread and flagged are not known there.
+- One failing account does not stop the others.
+
+## Views
+
+- The form and the graphical editor edit the same steps. A rule that one view can build is complete in the other.
+- The graph is a tree: every block has one input. Positions of blocks are stored, but have no meaning for the evaluation.
+- The graph shows the way of a chosen mail through the rule.
+- The folder structure shows the number of rules per folder, lists them and jumps to a rule.
+
+## Storage
+
+- `rules.json` in the user data folder, written through `JsonFile.WriteAtomically`.
+- Export and import use the same model with a format name and a version. An import shows its rules first, and imported rules are switched off.
+- Renaming a folder in the structure changes the rules that refer to it. Removing one is refused while rules refer to it, or the user chooses another folder.

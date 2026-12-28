@@ -13,6 +13,7 @@ Windows desktop tool that shows the mailboxes of any number of IMAP accounts and
 - **Moving on the server**: selected mails and whole folders move to another folder or another account. Between accounts, a mail is deleted at its old place only after its copy was loaded again and compared with the original.
 - **Moving in the archive**: archived mails and folders move to other folders and accounts of the archive in the same way. The files are not changed, and nothing happens on the server. The dialog remembers the last target.
 - **Folder structure**: a planned set of folders with descriptions is compared with accounts on the server and in the archive, and missing folders are created on request. The structure can be exported and imported.
+- **Rules** sort mails on the server and in the archive: nested conditions, "then" and "else", edited in a form or as connected blocks. A dry run shows the result and the reason for every mail; only what it has shown is carried out. Rules are started by hand.
 - **Selection by right click**: a menu selects the highlighted mails or folders, folders also with their subfolders.
 - **Permanent deletion** of selected mails on the server or in the archive, after a confirmation.
 - **Open archive format.** Every mail is one `.eml` file with its original content, in folders like those on the server. Mails deleted on the server stay in the archive.

@@ -61,9 +61,15 @@ public sealed class TestArchive : IDisposable
     public void Dispose()
     {
         Server.Dispose();
-        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_folder))
         {
+            // Only the connections of this test: clearing all pools disturbs the tests that run at the same time.
+            foreach (string index in Directory.GetFiles(_folder, "*.db", SearchOption.AllDirectories))
+            {
+                using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = index, ForeignKeys = true, DefaultTimeout = 30 }.ToString());
+                SqliteConnection.ClearPool(connection);
+            }
+
             Directory.Delete(_folder, recursive: true);
         }
     }

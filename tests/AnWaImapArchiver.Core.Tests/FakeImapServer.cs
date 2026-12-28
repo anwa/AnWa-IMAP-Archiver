@@ -36,7 +36,7 @@ public sealed class FakeFolder(string name, string attributes = "")
 
     public List<FakeMessage> Messages { get; } = [];
 
-    public FakeMessage Add(string subject, string body = "Hallo", int ageInDays = 0, string flags = "\\Seen", string? attachment = null, bool withMessageId = true, string? html = null, string sender = "Erika Beispiel <erika@example.org>")
+    public FakeMessage Add(string subject, string body = "Hallo", int ageInDays = 0, string flags = "\\Seen", string? attachment = null, bool withMessageId = true, string? html = null, string sender = "Erika Beispiel <erika@example.org>", string? header = null)
     {
         DateTimeOffset date = DateTimeOffset.UtcNow.AddDays(-ageInDays);
         var message = new MimeMessage { Subject = subject, Date = date };
@@ -49,6 +49,11 @@ public sealed class FakeFolder(string name, string attributes = "")
         }
 
         message.Body = builder.ToMessageBody();
+        if (header is not null)
+        {
+            message.Headers.Add(header, "<https://example.org/>");
+        }
+
         if (withMessageId)
         {
             message.MessageId = MimeUtils.GenerateMessageId("example.org");
@@ -308,6 +313,7 @@ public sealed class FakeImapServer : IDisposable
                 case "UID FETCH":
                     string[] fetch = arguments.Split(' ', 2);
                     bool download = fetch[1].Contains("BODY.PEEK[]", StringComparison.Ordinal);
+                    string[] headers = [.. Regex.Match(fetch[1], @"BODY\.PEEK\[HEADER\.FIELDS \((.*?)\)\]").Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(h => h.Trim('"'))];
                     if (!download && fetch[1].Contains("BODY[", StringComparison.Ordinal))
                     {
                         throw new InvalidOperationException("The client would mark a message as read.");
@@ -338,6 +344,11 @@ public sealed class FakeImapServer : IDisposable
                             await stream.WriteAsync(message.Content);
                             await SendAsync(")\r\n");
                         }
+                        else if (headers.Length > 0)
+                        {
+                            string found = string.Concat(MimeMessage.Load(new MemoryStream(message.Content)).Headers.Where(h => headers.Contains(h.Field, StringComparer.OrdinalIgnoreCase)).Select(h => $"{h.Field}: {h.Value}\r\n")) + "\r\n";
+                            await SendAsync($"* {number} FETCH (UID {message.Uid} BODY[HEADER.FIELDS ({string.Join(' ', headers)})] {{{Encoding.UTF8.GetByteCount(found)}}}\r\n{found})\r\n");
+                        }
                         else
                         {
                             await SendAsync($"* {number} FETCH (UID {message.Uid} FLAGS ({string.Join(' ', message.Flags)}) INTERNALDATE \"{message.Received.ToString("dd-MMM-yyyy HH:mm:ss", CultureInfo.InvariantCulture)} +0000\" RFC822.SIZE {message.Content.Length + SizeError}{(fetch[1].Contains("ENVELOPE", StringComparison.Ordinal) ? $" ENVELOPE {Envelope(message)}" : string.Empty)}{(fetch[1].Contains("BODYSTRUCTURE", StringComparison.Ordinal) ? $" BODYSTRUCTURE {Structure(message)}" : string.Empty)})\r\n");
@@ -349,7 +360,7 @@ public sealed class FakeImapServer : IDisposable
                 case "UID STORE":
                     foreach (FakeMessage message in InSet(selected!, arguments.Split(' ')[0]))
                     {
-                        message.Flags.Add("\\Deleted");
+                        message.Flags.UnionWith(Regex.Match(arguments, @"\+FLAGS\S* \((.*?)\)").Groups[1].Value.Split(' '));
                     }
 
                     await SendAsync($"{tag} OK done\r\n");

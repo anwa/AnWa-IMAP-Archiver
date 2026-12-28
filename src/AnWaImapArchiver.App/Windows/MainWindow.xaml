@@ -37,6 +37,13 @@
                 <materialDesign:PackIcon Kind="FileTreeOutline" Width="22" Height="22" />
             </Button>
             <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
+                    Click="OnRulesClick"
+                    IsEnabled="{Binding IsIdle}"
+                    ToolTip="Regeln: Mails auf dem Server und im Archiv sortieren"
+                    AutomationProperties.Name="Regeln">
+                <materialDesign:PackIcon Kind="FilterCogOutline" Width="22" Height="22" />
+            </Button>
+            <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
                     Click="OnThunderbirdClick"
                     IsEnabled="{Binding IsIdle}"
                     ToolTip="Thunderbird aufräumen: gelöschte Mails und graue Ordner entfernen"

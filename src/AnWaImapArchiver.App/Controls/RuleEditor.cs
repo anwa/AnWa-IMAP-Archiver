@@ -1,0 +1,320 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+
+using AnWaImapArchiver.Core.Rules;
+using AnWaImapArchiver.Windows;
+
+using MaterialDesignThemes.Wpf;
+
+namespace AnWaImapArchiver.Controls;
+
+/// <summary>An entry of a selection; screen readers read the text.</summary>
+public sealed record Choice<T>(T Value, string Text)
+{
+    public override string ToString() => Text;
+}
+
+/// <summary>
+/// Builds the fields for the parts of a rule, for the form and for the selected block of the graph. A field changes the
+/// rule at once and calls <paramref name="changed"/>, with true when other fields have to appear or disappear.
+/// </summary>
+public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<MoveAccount> accounts, Action<bool> changed)
+{
+    private static readonly CultureInfo s_german = CultureInfo.GetCultureInfo("de-DE");
+    private static readonly Thickness s_gap = new(0, 0, 8, 6);
+
+    /// <summary>The name of the account for its identity.</summary>
+    public string AccountName(string identity) => accounts.FirstOrDefault(a => a.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase))?.Name ?? "unbekanntes Konto";
+
+    #region Scope
+
+    public FrameworkElement ForScope(RuleScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        var panel = new WrapPanel();
+        panel.Children.Add(Choose("Wo die Mails liegen", 190, [new(RulePlace.Server, "Auf dem Server"), new(RulePlace.Archive, "Im Archiv")], scope.Place, value =>
+        {
+            scope.Place = value;
+            changed(true);
+        }));
+        panel.Children.Add(ForAccounts(scope));
+        panel.Children.Add(Choose("Ordner", 210, [new(RuleFolders.Inbox, "Posteingang"), new(RuleFolders.All, "Alle eigenen Ordner"), new(RuleFolders.Chosen, "Bestimmte Ordner")], scope.Folders, value =>
+        {
+            scope.Folders = value;
+            changed(true);
+        }));
+        if (scope.Folders == RuleFolders.Chosen)
+        {
+            panel.Children.Add(Text("Ordner, mit Komma getrennt", 260, RuleText.Join(scope.ChosenFolders), value => scope.ChosenFolders = RuleText.Split(value)));
+            var below = new CheckBox { Content = "mit Unterordnern", IsChecked = scope.WithSubfolders, Margin = s_gap, VerticalAlignment = VerticalAlignment.Center };
+            below.Checked += (_, _) => Set(true);
+            below.Unchecked += (_, _) => Set(false);
+            panel.Children.Add(below);
+
+            void Set(bool value)
+            {
+                scope.WithSubfolders = value;
+                changed(false);
+            }
+        }
+
+        return panel;
+    }
+
+    /// <summary>A button with a list to tick, so that many accounts have room.</summary>
+    private Grid ForAccounts(RuleScope scope)
+    {
+        var button = new ToggleButton { MinWidth = 180, Margin = s_gap, Padding = new Thickness(12, 0, 12, 0) };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignOutlinedButton");
+        var list = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
+        var hint = new TextBlock { Text = "Ohne Haken gilt die Regel für alle Konten.", Margin = new Thickness(0, 0, 0, 8) };
+        hint.SetResourceReference(FrameworkElement.StyleProperty, "AnWaSoft.Text.Muted");
+        list.Children.Add(hint);
+
+        // An account that no longer exists stays visible, so that it can be removed.
+        foreach (string identity in accounts.Select(a => a.Identity).Concat(scope.Accounts).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var box = new CheckBox { Content = AccountName(identity), IsChecked = scope.Accounts.Contains(identity, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 4, 0, 4) };
+            box.Checked += (_, _) => Set(identity, true);
+            box.Unchecked += (_, _) => Set(identity, false);
+            list.Children.Add(box);
+        }
+
+        var card = new Card { Margin = new Thickness(8), Content = new ScrollViewer { MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list } };
+        var popup = new Popup { PlacementTarget = button, StaysOpen = false, AllowsTransparency = true, Child = card };
+        popup.Closed += (_, _) => button.IsChecked = false;
+        button.Checked += (_, _) => popup.IsOpen = true;
+        button.Unchecked += (_, _) => popup.IsOpen = false;
+        Show();
+        return new Grid { Children = { button, popup } };
+
+        void Set(string identity, bool selected)
+        {
+            scope.Accounts.RemoveAll(a => a.Equals(identity, StringComparison.OrdinalIgnoreCase));
+            if (selected)
+            {
+                scope.Accounts.Add(identity);
+            }
+
+            Show();
+            changed(false);
+        }
+
+        void Show()
+        {
+            button.Content = scope.Accounts.Count switch { 0 => "Alle Konten", 1 => AccountName(scope.Accounts[0]), var count => $"{count} Konten" };
+            AutomationProperties.SetName(button, $"Konten: {button.Content}");
+        }
+    }
+
+    #endregion
+
+    #region Conditions
+
+    public FrameworkElement ForCondition(RuleGroup group) => ForGroup(group, null);
+
+    private Border ForGroup(RuleGroup group, RuleGroup? parent)
+    {
+        var rows = new StackPanel();
+        var head = new WrapPanel();
+        head.Children.Add(Choose("Verknüpfung", 190, [.. Enum.GetValues<RuleGroupMode>().Select(m => new Choice<RuleGroupMode>(m, RuleText.Name(m)))], group.Mode, value =>
+        {
+            group.Mode = value;
+            changed(true);
+        }));
+        head.Children.Add(Command("+ Bedingung", () => Add(new RuleCheck())));
+        head.Children.Add(Command("+ Gruppe", () => Add(new RuleGroup { Mode = RuleGroupMode.Any, Items = [new RuleCheck()] })));
+        if (parent is not null)
+        {
+            head.Children.Add(Delete("Gruppe entfernen", () => parent.Items.Remove(group)));
+        }
+
+        rows.Children.Add(head);
+        foreach (RuleCondition item in group.Items)
+        {
+            rows.Children.Add(item is RuleGroup inner ? ForGroup(inner, group) : ForCheck((RuleCheck)item, group));
+        }
+
+        var border = new Border { Child = rows, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(12, 4, 0, 0), Margin = new Thickness(0, 0, 0, 8) };
+        border.SetResourceReference(Border.BorderBrushProperty, group.Mode switch
+        {
+            RuleGroupMode.All => "AnWaSoft.Brush.Primary",
+            RuleGroupMode.Any => "AnWaSoft.Brush.Accent",
+            _ => "AnWaSoft.Brush.Status.Error",
+        });
+        return border;
+
+        void Add(RuleCondition item)
+        {
+            group.Items.Add(item);
+            changed(true);
+        }
+    }
+
+    private WrapPanel ForCheck(RuleCheck check, RuleGroup parent)
+    {
+        var row = new WrapPanel();
+        row.Children.Add(Choose("Merkmal", 190, [.. Enum.GetValues<RuleProperty>().Select(p => new Choice<RuleProperty>(p, RuleText.Name(p)))], check.Property, value =>
+        {
+            bool keepsTexts = RuleCheck.TestsFor(value).Contains(check.Test) && check.HasValues;
+            check.Property = value;
+            check.Test = keepsTexts ? check.Test : RuleCheck.TestsFor(value)[0];
+            check.Number = null;
+            if (!keepsTexts)
+            {
+                check.Values = [];
+            }
+
+            check.Header = value == RuleProperty.Header ? "List-Unsubscribe" : null;
+            changed(true);
+        }));
+        if (check.Property == RuleProperty.Header)
+        {
+            row.Children.Add(Text("Name der Kopfzeile", 170, check.Header ?? string.Empty, value => check.Header = value.Trim()));
+        }
+
+        row.Children.Add(Choose("Vergleich", check.HasValues ? 160 : 140, [.. RuleCheck.TestsFor(check.Property).Select(t => new Choice<RuleTest>(t, RuleText.Name(t)))], check.Test, value =>
+        {
+            check.Test = value;
+            changed(true);
+        }));
+        if (check.HasValues)
+        {
+            row.Children.Add(Text("Suchtexte, mit Komma getrennt", 300, RuleText.Join(check.Values), value => check.Values = RuleText.Split(value)));
+        }
+        else if (check.HasNumber)
+        {
+            row.Children.Add(Text(check.Property == RuleProperty.Age ? "Tage" : "MB", 90, check.Number?.ToString("0.######", s_german) ?? string.Empty,
+                value => check.Number = double.TryParse(value, NumberStyles.AllowDecimalPoint, s_german, out double number) ? number : null));
+        }
+
+        row.Children.Add(Delete("Bedingung entfernen", () => parent.Items.Remove(check)));
+        return row;
+    }
+
+    #endregion
+
+    #region Actions
+
+    /// <summary>The fields of an action; <paramref name="remove"/> is null where the block is deleted elsewhere.</summary>
+    public FrameworkElement ForAction(RuleAction action, RulePlace place, Action? remove)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var row = new WrapPanel();
+        row.Children.Add(Choose("Aktion", 210, [.. KindsFor(place, action.Kind).Select(k => new Choice<RuleActionKind>(k, RuleText.Name(k)))], action.Kind, value =>
+        {
+            action.Kind = value;
+            if (value != RuleActionKind.Move)
+            {
+                action.Account = null;
+            }
+
+            changed(true);
+        }));
+        if (action.HasFolder)
+        {
+            row.Children.Add(Folder(action));
+        }
+
+        if (action.Kind == RuleActionKind.Move && accounts.Count > 1)
+        {
+            Choice<string?>[] targets = [new(null, "gleiches Konto"), .. accounts.Select(a => new Choice<string?>(a.Identity, a.Name))];
+            row.Children.Add(Choose("Zielkonto", 180, action.Account is { } other && !targets.Any(t => t.Value == other) ? [.. targets, new(other, AccountName(other))] : targets, action.Account, value =>
+            {
+                action.Account = value;
+                changed(false);
+            }));
+        }
+
+        if (remove is not null)
+        {
+            row.Children.Add(Delete("Aktion entfernen", remove));
+        }
+
+        return row;
+    }
+
+    private static IEnumerable<RuleActionKind> KindsFor(RulePlace place, RuleActionKind current) =>
+        Enum.GetValues<RuleActionKind>().Where(k => k == current || place == RulePlace.Server || k is RuleActionKind.Move or RuleActionKind.Keep);
+
+    private ComboBox Folder(RuleAction action)
+    {
+        var box = new ComboBox { IsEditable = true, IsTextSearchEnabled = false, ItemsSource = folders, Text = action.Folder ?? string.Empty, Width = 260, Margin = s_gap };
+        Name(box, action.Kind == RuleActionKind.Archive ? "Zielordner, leer: wie auf dem Server" : "Zielordner");
+        box.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignFloatingHintComboBox");
+        box.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, e) =>
+        {
+            string? folder = ((TextBox)e.OriginalSource).Text.Trim() is { Length: > 0 } text ? text : null;
+            if (folder != action.Folder)
+            {
+                action.Folder = folder;
+                changed(false);
+            }
+        }));
+        return box;
+    }
+
+    #endregion
+
+    #region Fields
+
+    public static ComboBox Choose<T>(string name, double width, IReadOnlyList<Choice<T>> choices, T selected, Action<T> choose)
+    {
+        var box = new ComboBox { ItemsSource = choices, SelectedItem = choices.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, selected)), Width = width, Margin = s_gap, HorizontalAlignment = HorizontalAlignment.Left };
+        Name(box, name);
+        box.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignFloatingHintComboBox");
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedItem is Choice<T> choice)
+            {
+                choose(choice.Value);
+            }
+        };
+        return box;
+    }
+
+    private TextBox Text(string name, double width, string value, Action<string> write)
+    {
+        var box = new TextBox { Text = value, Width = width, Margin = s_gap };
+        Name(box, name);
+        box.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignFloatingHintTextBox");
+        box.TextChanged += (_, _) =>
+        {
+            write(box.Text);
+            changed(false);
+        };
+        return box;
+    }
+
+    public static Button Command(string text, Action click)
+    {
+        var button = new Button { Content = text, Margin = new Thickness(0, 0, 4, 6), Padding = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignFlatButton");
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private Button Delete(string name, Action remove)
+    {
+        var button = new Button { Content = new PackIcon { Kind = PackIconKind.Close, Width = 18, Height = 18 }, Width = 32, Height = 32, ToolTip = name, Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignIconButton");
+        AutomationProperties.SetName(button, name);
+        button.Click += (_, _) =>
+        {
+            remove();
+            changed(true);
+        };
+        return button;
+    }
+
+    private static void Name(Control control, string name)
+    {
+        HintAssist.SetHint(control, name);
+        AutomationProperties.SetName(control, name);
+    }
+
+    #endregion
+}
