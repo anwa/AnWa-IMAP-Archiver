@@ -600,7 +600,7 @@ public sealed class BrowserViewModel : Observable
         _loading.Cancel();
         IsLoading = false;
         LoadError = "Das Laden wurde abgebrochen.";
-        if (_filter is not null)
+        if (ActiveFilter is not null)
         {
             // Shows what the filter has found so far.
             RefreshFilter();
@@ -631,7 +631,7 @@ public sealed class BrowserViewModel : Observable
                 (rows, total) = IsServer ? await ReadServerRowsAsync(folder, cancellation) : await ReadArchiveRowsAsync(folder, cancellation);
             }
 
-            if (_filter is { } filter && number == _loadNumber)
+            if (ActiveFilter is { } filter && number == _loadNumber)
             {
                 await ApplyFilterAsync(filter, rows, cancellation);
             }
@@ -702,7 +702,7 @@ public sealed class BrowserViewModel : Observable
                         Identity = identity,
                         Folder = part.Server,
                         Uid = m.Uid,
-                        Facts = new MailFacts { Subject = m.Subject, Sender = m.Sender, Recipients = m.Recipients, Size = m.Size, Date = m.ReceivedAt, HasAttachments = m.HasAttachments, IsUnread = !m.IsSeen, IsFlagged = m.IsFlagged },
+                        Facts = new MailFacts { Subject = m.Subject, Sender = m.Sender, Recipients = m.Recipients, Size = m.Size, Date = m.ReceivedAt, HasAttachments = m.HasAttachments, IsUnread = !m.IsSeen, IsFlagged = m.IsFlagged, IsArchived = _archive is null ? null : part.Archived.Contains(m.Uid) },
                     },
                 })];
             }
@@ -732,7 +732,7 @@ public sealed class BrowserViewModel : Observable
                     {
                         Identity = parts[m.FolderId].Indexed!.AccountIdentity,
                         ArchivePath = m.Path,
-                        Facts = new MailFacts { Subject = m.Subject, Sender = m.Sender, Recipients = m.Recipients, Size = m.Size, Date = m.Date, HasAttachments = m.HasAttachments },
+                        Facts = new MailFacts { Subject = m.Subject, Sender = m.Sender, Recipients = m.Recipients, Size = m.Size, Date = m.Date, HasAttachments = m.HasAttachments, IsArchived = true },
                     },
                 })],
                 result.TotalCount);
@@ -818,9 +818,42 @@ public sealed class BrowserViewModel : Observable
         set => SetFilter(ref field, value);
     }
 
-    private static readonly FilterChoice s_noFilter = new(null, "Ohne erweiterten Filter", null);
+    private static readonly FilterChoice s_noFilter = new(null, "Kein Filter, alle Mails", null);
     private FilterChoice _chosen = s_noFilter;
     private MailFilter? _filter;
+
+    /// <summary>The advanced filter while its head is shown.</summary>
+    private MailFilter? ActiveFilter => UsesAdvancedFilter ? _filter : null;
+
+    /// <summary>
+    /// Switches between the simple filters and the advanced one. Only the ones that are shown have an effect; the others keep
+    /// their values for later.
+    /// </summary>
+    public bool UsesAdvancedFilter
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(UsesSimpleFilters));
+                ShowFiltered(_filter is not null);
+            }
+        }
+    }
+
+    public bool UsesSimpleFilters => !UsesAdvancedFilter;
+
+    /// <summary>Until a mail is tested it is hidden, so that nobody selects one that does not match.</summary>
+    private void ShowFiltered(bool testAgain)
+    {
+        RefreshFilter();
+        if (testAgain && _allFolders.Count > 0)
+        {
+            // Folders that are still loading apply the filter when they are there.
+            _ = LoadRowsAsync();
+        }
+    }
 
     /// <summary>The advanced filters and the rules that can stand for one.</summary>
     public IReadOnlyList<FilterChoice> FilterChoices
@@ -846,14 +879,7 @@ public sealed class BrowserViewModel : Observable
             if (!isSame)
             {
                 _filter = value.Filter is { } filter ? new MailFilter(filter, _logger) : null;
-
-                // Until a mail is tested it is hidden, so that nobody selects one that does not match.
-                RefreshFilter();
-                if (_allFolders.Count > 0)
-                {
-                    // Folders that are still loading apply the filter when they are there.
-                    _ = LoadRowsAsync();
-                }
+                ShowFiltered(UsesAdvancedFilter);
             }
         }
     }
@@ -974,14 +1000,16 @@ public sealed class BrowserViewModel : Observable
     }
 
     private bool Matches(MailRow row) =>
+        (UsesAdvancedFilter ? ActiveFilter is not { } filter || (filter.TryGet(row.Source, out bool? isShown) && isShown == true) : MatchesSimple(row))
+        && (!IsServer || (_serverMatches is { } matches ? matches.Contains((row.Folder, row.Key)) : MatchesText(row)));
+
+    private bool MatchesSimple(MailRow row) =>
         row.Size >= MinimumSize.Minimum
         && (!OnlyWithAttachments || row.HasAttachments)
         && (!OnlyUnread || !IsServer || row.IsUnread)
         && (!OnlyNotArchived || !IsServer || !row.IsArchived)
-        && (_filter is not { } filter || (filter.TryGet(row.Source, out bool? isShown) && isShown == true))
         && (From is null || row.Date >= From.Value.Date)
-        && (To is null || row.Date < To.Value.Date.AddDays(1))
-        && (!IsServer || (_serverMatches is { } matches ? matches.Contains((row.Folder, row.Key)) : MatchesText(row)));
+        && (To is null || row.Date < To.Value.Date.AddDays(1));
 
     private bool MatchesText(MailRow row) =>
         SearchText.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => row.SearchText.Contains(word, StringComparison.CurrentCultureIgnoreCase));
@@ -999,7 +1027,7 @@ public sealed class BrowserViewModel : Observable
     /// <summary>Mails that the advanced filter hides without a clear answer must not go unnoticed.</summary>
     private string DescribeFilter()
     {
-        if (_filter is not { } filter)
+        if (ActiveFilter is not { } filter)
         {
             return string.Empty;
         }

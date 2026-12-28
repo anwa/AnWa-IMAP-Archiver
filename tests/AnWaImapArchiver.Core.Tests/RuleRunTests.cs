@@ -57,6 +57,20 @@ public sealed class RuleRunTests : IDisposable
     }
 
     [Fact]
+    public async Task Archived_mails_and_dates_are_known_on_the_server()
+    {
+        _test.Inbox.Add("Archiviert", ageInDays: 1);
+        await _test.RunAsync(request: new ArchiveRequest { DeleteOnServer = false });
+        _test.Inbox.Add("Neu", ageInDays: 1);
+        _test.Inbox.Add("Alt", ageInDays: 400);
+        var recent = new RuleCheck { Property = RuleProperty.Date, Test = RuleTest.Between, From = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)) };
+
+        RulePlan plan = await PlanAsync(Rule("Gesichert", When(Check(RuleProperty.Archived, RuleTest.Yes), Do(RuleActionKind.Keep))), Rule("Neu", When(recent, Do(RuleActionKind.Flag))));
+
+        Assert.Equal(["Gesichert", "Neu", null], plan.Mails.OrderBy(m => m.Uid).Select(m => m.Decision.Rule?.Name));
+    }
+
+    [Fact]
     public async Task Headers_text_and_contacts_are_loaded_when_a_rule_needs_them()
     {
         FakeFolder sent = _test.Server.Add("Gesendet", "\\Sent");

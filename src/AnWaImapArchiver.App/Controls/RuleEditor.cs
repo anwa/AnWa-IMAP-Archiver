@@ -39,7 +39,7 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
         ArgumentNullException.ThrowIfNull(scope);
         if (scope.Place == RulePlace.View)
         {
-            var text = new TextBlock { Text = "Die Mails, die in der Liste stehen: aus dem gewählten Konto und Ordner, mit Suche und den übrigen Filtern.", TextWrapping = TextWrapping.Wrap, Margin = s_gap };
+            var text = new TextBlock { Text = "Die Mails, die in der Liste stehen: aus dem gewählten Konto und Ordner, begrenzt durch das Suchfeld.", TextWrapping = TextWrapping.Wrap, Margin = s_gap };
             text.SetResourceReference(FrameworkElement.StyleProperty, "AnWaSoft.Text.Muted");
             return text;
         }
@@ -197,7 +197,9 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
         }
 
         var commands = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        commands.Children.Add(Command("+ Bedingung", () => Add(new RuleCheck())));
+        Button add = Command("+ Bedingung", () => { });
+        add.Click += (_, _) => ChooseProperty(add, property => Add(RuleCheck.For(property)));
+        commands.Children.Add(add);
         commands.Children.Add(Command("+ Gruppe", () => Add(new RuleGroup { Mode = RuleGroupMode.Any, Items = [new RuleCheck()] })));
         rows.Children.Add(commands);
 
@@ -237,18 +239,9 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
     {
         ArgumentNullException.ThrowIfNull(check);
         var row = new WrapPanel();
-        row.Children.Add(Choose("Merkmal", 190, [.. Enum.GetValues<RuleProperty>().Select(p => new Choice<RuleProperty>(p, RuleText.Name(p)))], check.Property, value =>
+        row.Children.Add(Choose("Merkmal", 190, [.. RuleCheck.Properties.Select(p => new Choice<RuleProperty>(p, RuleText.Name(p)))], check.Property, value =>
         {
-            bool keepsTexts = RuleCheck.TestsFor(value).Contains(check.Test) && check.HasValues;
-            check.Property = value;
-            check.Test = keepsTexts ? check.Test : RuleCheck.TestsFor(value)[0];
-            check.Number = null;
-            if (!keepsTexts)
-            {
-                check.Values = [];
-            }
-
-            check.Header = value == RuleProperty.Header ? "List-Unsubscribe" : null;
+            check.ChangeTo(value);
             changed(true);
         }));
         if (check.Property == RuleProperty.Header)
@@ -256,19 +249,34 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
             row.Children.Add(Text("Name der Kopfzeile", 170, check.Header ?? string.Empty, value => check.Header = value.Trim()));
         }
 
-        row.Children.Add(Choose("Vergleich", check.HasValues ? 160 : 140, [.. RuleCheck.TestsFor(check.Property).Select(t => new Choice<RuleTest>(t, RuleText.Name(t)))], check.Test, value =>
+        if (check.Property != RuleProperty.Date)
         {
-            check.Test = value;
-            changed(true);
-        }));
+            row.Children.Add(Choose("Vergleich", check.HasValues ? 160 : 140, [.. RuleCheck.TestsFor(check.Property).Select(t => new Choice<RuleTest>(t, RuleText.Name(t)))], check.Test, value =>
+            {
+                check.Test = value;
+                check.NumberTo = null;
+                changed(true);
+            }));
+        }
+
         if (check.HasValues)
         {
             row.Children.Add(Text("Suchtexte, mit Komma getrennt", 300, RuleText.Join(check.Values), value => check.Values = RuleText.Split(value)));
         }
         else if (check.HasNumber)
         {
-            row.Children.Add(Text(check.Property == RuleProperty.Age ? "Tage" : "MB", 90, check.Number?.ToString("0.######", s_german) ?? string.Empty,
-                value => check.Number = double.TryParse(value, NumberStyles.AllowDecimalPoint, s_german, out double number) ? number : null));
+            string unit = check.Property == RuleProperty.Age ? "Tage" : "MB";
+            bool isRange = check.Test == RuleTest.Between;
+            row.Children.Add(Number(isRange ? $"von {unit}" : unit, check.Number, value => check.Number = value));
+            if (isRange)
+            {
+                row.Children.Add(Number($"bis {unit}", check.NumberTo, value => check.NumberTo = value));
+            }
+        }
+        else if (check.Property == RuleProperty.Date)
+        {
+            row.Children.Add(Day("Von", check.From, value => check.From = value));
+            row.Children.Add(Day("Bis", check.To, value => check.To = value));
         }
 
         if (remove is not null)
@@ -372,6 +380,38 @@ public sealed class RuleEditor(IReadOnlyList<string> folders, IReadOnlyList<Move
             changed(false);
         };
         return box;
+    }
+
+    private TextBox Number(string name, double? value, Action<double?> write) => Text(name, 90, value?.ToString("0.######", s_german) ?? string.Empty,
+        text => write(double.TryParse(text, NumberStyles.AllowDecimalPoint, s_german, out double number) ? number : null));
+
+    private DatePicker Day(string name, DateOnly? value, Action<DateOnly?> write)
+    {
+        var box = new DatePicker { SelectedDate = value?.ToDateTime(TimeOnly.MinValue), Width = 130, Margin = s_gap, Language = System.Windows.Markup.XmlLanguage.GetLanguage(s_german.Name) };
+        Name(box, name);
+        box.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignFloatingHintDatePicker");
+        box.SelectedDateChanged += (_, _) =>
+        {
+            write(box.SelectedDate is { } date ? DateOnly.FromDateTime(date) : null);
+            ShowRepeats();
+            changed(false);
+        };
+        return box;
+    }
+
+    /// <summary>Opens a menu with everything that a condition can test.</summary>
+    public static void ChooseProperty(Button button, Action<RuleProperty> choose)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (RuleProperty property in RuleCheck.Properties)
+        {
+            var item = new MenuItem { Header = RuleText.Name(property) };
+            item.Click += (_, _) => choose(property);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
     }
 
     public static Button Command(string text, Action click)

@@ -2,6 +2,13 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.15.0 (2026-12-28)
+
+- New: rules and filters can test a period of dates, a range for size and age, and whether a mail is archived.
+- Changed: "+ Bedingung" opens a list of everything that a condition can test, in the form and in the graph.
+- Changed: a switch above the mail list changes between the simple filters and the advanced filter. Only the one that is shown has an effect; the search applies to both.
+- Changed: files with rules and filters have a new format version. Older versions of the program cannot read files that this version has saved.
+
 ## v0.14.0 (2026-12-28)
 
 - New: advanced filters for the mail list. "Erweitert…" above the list opens an editor with the form, the graph and the code of the rules; a filter has the action "Anzeigen" and works on the mails that are shown, on the server and in the archive. It works together with the search and the other filters.

@@ -292,6 +292,8 @@ public partial class MainWindow : ChromeWindow
         }
     }
 
+    private void OnAdvancedLabelClick(object sender, MouseButtonEventArgs e) => _model.Browser.UsesAdvancedFilter = !_model.Browser.UsesAdvancedFilter;
+
     private void OnClearFiltersClick(object sender, RoutedEventArgs e) => _model.Browser.ClearFilters();
 
     /// <summary>Offers the saved filters and rules for the mail list; <paramref name="apply"/> is the ID of a filter to apply.</summary>

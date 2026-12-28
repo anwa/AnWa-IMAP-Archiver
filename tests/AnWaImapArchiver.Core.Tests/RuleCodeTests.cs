@@ -88,6 +88,20 @@ public sealed class RuleCodeTests
     }
 
     [Fact]
+    public void Ranges_and_dates_come_back_from_their_code()
+    {
+        const string condition = "mail.größe_mb.zwischen(1, 2.5) and mail.alter_tage.zwischen(7, None) and mail.datum.zwischen(\"2026-01-01\", \"2026-03-31\") and mail.datum.ab(\"2026-01-01\") and mail.datum.bis(\"2026-03-31\") and mail.datum.zwischen(None, None) and mail.archiviert and mail.nicht_archiviert";
+
+        Rule rule = Read($"if {condition}:\n    behalten()");
+
+        string code = RuleCode.Write(rule);
+        Assert.All(condition.Split(" and "), c => Assert.Contains(c, code, StringComparison.Ordinal));
+        Assert.Equal(code, RuleCode.Write(Assert.Single(RuleCode.Read(code))));
+        Assert.Equal(code, RuleCode.Write(RuleStore.Copy([rule])[0]));
+        Assert.Contains("mail.datum.ab(\"2026-01-31\")", RuleCode.Write(Read("if mail.datum.ab(\"31.1.2026\"):\n    behalten()")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void And_binds_more_tightly_than_or()
     {
         Rule rule = Read("if mail.anhang or not mail.kontakt and mail.markiert: papierkorb()");
@@ -123,6 +137,10 @@ public sealed class RuleCodeTests
     [InlineData("if mail.betreff == \"x\":\n    pass", 3, "Vergleich")]
     [InlineData("if mail.betref.ist(\"x\"):\n    pass", 3, "mail.betref")]
     [InlineData("if mail.größe_mb > 1,5:\n    pass", 3, "„:“")]
+    [InlineData("if mail.größe_mb.ab(1):\n    pass", 3, "zwischen(…)")]
+    [InlineData("if mail.größe_mb.zwischen(1):\n    pass", 3, "„,“")]
+    [InlineData("if mail.datum > 5:\n    pass", 3, "„.“")]
+    [InlineData("if mail.datum.ab(\"2026-02-30\"):\n    pass", 3, "Datum")]
     [InlineData("if mail.anhang:\nbehalten()", 3, "eingerückte Zeile")]
     [InlineData("if mail.anhang:\n    behalten()\nelse:\n    behalten()\nmarkieren()", 7, "nie erreicht")]
     [InlineData("else:\n    pass", 3, "fehlt das „if“")]

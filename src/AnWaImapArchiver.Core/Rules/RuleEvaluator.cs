@@ -25,6 +25,8 @@ public sealed record MailFacts
 
     public bool? IsContact { get; init; }
 
+    public bool? IsArchived { get; init; }
+
     public string? Text { get; init; }
 
     /// <summary>The headers that were loaded; the value is null when the mail does not have the header.</summary>
@@ -212,6 +214,8 @@ public static class RuleEvaluator
         RuleProperty.Unread => TestState(check, mail.IsUnread),
         RuleProperty.Flagged => TestState(check, mail.IsFlagged),
         RuleProperty.Contact => TestState(check, mail.IsContact),
+        RuleProperty.Archived => TestState(check, mail.IsArchived),
+        RuleProperty.Date => TestPeriod(check, mail.Date),
         RuleProperty.Size => TestNumber(check, mail.Size / Megabyte),
         RuleProperty.Age => TestNumber(check, mail.Date is { } date ? (now - date).TotalDays : null),
         _ => null,
@@ -228,8 +232,21 @@ public static class RuleEvaluator
     {
         RuleTest.Greater => value > check.Number,
         RuleTest.Less => value < check.Number,
+        RuleTest.Between => check.NumberTo is null ? null : value >= check.Number && value <= check.NumberTo,
         _ => null,
     };
+
+    /// <summary>Compares days in the time zone of the computer, like the dates that the lists show.</summary>
+    private static bool? TestPeriod(RuleCheck check, DateTimeOffset? date)
+    {
+        if (date is not { } known || check.Test != RuleTest.Between || (check.From is null && check.To is null))
+        {
+            return null;
+        }
+
+        var day = DateOnly.FromDateTime(known.LocalDateTime);
+        return (check.From is null || day >= check.From) && (check.To is null || day <= check.To);
+    }
 
     private static bool? TestHeader(RuleCheck check, MailFacts mail) =>
         check.Header is null || !mail.Headers.TryGetValue(check.Header, out string? value) ? null : check.Test switch

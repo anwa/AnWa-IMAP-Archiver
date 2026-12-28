@@ -15,7 +15,7 @@ public class RuleStore
     public const string FileName = "rules.json";
     private const string RuleFormat = "AnWa-IMAP-Archiver rules";
     private const string FilterFormat = "AnWa-IMAP-Archiver filters";
-    private const int Version = 2;
+    private const int Version = 3;
     private const int MaxDepth = 40;
 
     private readonly ILogger _logger;
