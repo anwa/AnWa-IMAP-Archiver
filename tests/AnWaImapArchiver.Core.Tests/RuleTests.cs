@@ -60,6 +60,44 @@ public sealed class RuleTests
     }
 
     [Fact]
+    public void Ranges_include_both_ends()
+    {
+        static RuleCheck Size(double? from, double? to) => new() { Property = RuleProperty.Size, Test = RuleTest.Between, Number = from, NumberTo = to };
+        static RuleCheck Period(DateOnly? from, DateOnly? to) => new() { Property = RuleProperty.Date, Test = RuleTest.Between, From = from, To = to };
+        static bool? Test(RuleCheck check, MailFacts mail) => RuleEvaluator.Test(check, mail, s_now);
+        MailFacts big = s_mail with { Size = 5 * 1024 * 1024 };
+        MailFacts late = s_mail with { Date = new DateTimeOffset(new DateTime(2026, 3, 31, 23, 59, 0, DateTimeKind.Local)) };
+        DateOnly january = new(2026, 1, 1), march = new(2026, 3, 31);
+
+        Assert.Equal([true, true, false, false, null], new[] { Size(5, 5), Size(1, 10), Size(6, 10), Size(1, 4.9), Size(1, null) }.Select(c => Test(c, big)));
+        Assert.Equal([true, true, true, true, false, false, null], new[] { Period(january, march), Period(march, march), Period(january, null), Period(null, march), Period(march.AddDays(1), null), Period(null, march.AddDays(-1)), Period(null, null) }.Select(c => Test(c, late)));
+        Assert.Null(Test(Period(january, march), s_mail with { Date = null }));
+        Assert.Equal([true, false, null], new bool?[] { true, false, null }.Select(a => Test(Check(RuleProperty.Archived, RuleTest.Yes), s_mail with { IsArchived = a })));
+
+        Assert.Equal("Größe 1 bis 4,9 MB und Datum 01.01.2026 bis 31.03.2026 und Datum ab 01.01.2026 und Datum bis 31.03.2026 und nicht archiviert",
+            RuleText.Describe(All(Size(1, 4.9), Period(january, march), Period(january, null), Period(null, march), Check(RuleProperty.Archived, RuleTest.No))));
+
+        static int Problems(RuleCheck check) => RuleValidation.Check(Rule("R", When(check, Do(RuleActionKind.Keep)))).Count;
+        Assert.Equal([0, 1, 1, 1, 0, 0, 1, 1], new[] { Size(1, 2), Size(null, 2), Size(1, null), Size(2, 1), Period(january, null), Period(null, march), Period(null, null), Period(march, january) }.Select(Problems));
+        Rule archive = Rule("R", When(Check(RuleProperty.Archived, RuleTest.Yes), Do(RuleActionKind.Keep)));
+        archive.Scope.Place = RulePlace.Archive;
+        Assert.Single(RuleValidation.Check(archive));
+    }
+
+    [Fact]
+    public void Every_property_is_offered_and_starts_with_a_fitting_test()
+    {
+        Assert.Equal(Enum.GetValues<RuleProperty>(), RuleCheck.Properties.Order());
+        Assert.All(RuleCheck.Properties, p => Assert.Contains(RuleCheck.For(p).Test, RuleCheck.TestsFor(p)));
+
+        RuleCheck check = Check(RuleProperty.Subject, RuleTest.Is, "a");
+        check.ChangeTo(RuleProperty.Sender);
+        Assert.Equal((RuleTest.Is, 1), (check.Test, check.Values.Count));
+        check.ChangeTo(RuleProperty.Date);
+        Assert.Equal((RuleTest.Between, 0), (check.Test, check.Values.Count));
+    }
+
+    [Fact]
     public void Something_unknown_decides_only_when_nothing_else_does()
     {
         RuleCheck yes = Check(RuleProperty.Attachment, RuleTest.Yes), no = Check(RuleProperty.Attachment, RuleTest.No), unknown = Check(RuleProperty.Text, RuleTest.Contains, "a");
@@ -637,7 +675,7 @@ public sealed class RuleStoreTests : IDisposable
     public void A_file_of_a_newer_version_is_refused()
     {
         string file = Path.Combine(_folder, "neu.json");
-        File.WriteAllText(file, """{ "Format": "AnWa-IMAP-Archiver rules", "Version": 3, "Rules": [] }""");
+        File.WriteAllText(file, """{ "Format": "AnWa-IMAP-Archiver rules", "Version": 4, "Rules": [] }""");
         Assert.Contains("neueren Version", Assert.Throws<RuleException>(() => RuleStore.Import(file)).Message, StringComparison.Ordinal);
     }
 }

@@ -8,12 +8,12 @@ using MimeKit;
 namespace AnWaImapArchiver.Core.Rules;
 
 /// <summary>What has to be loaded for some rules.</summary>
-internal sealed record RuleNeeds(bool Text, bool Attachments, bool Contacts, IReadOnlyCollection<string> Headers)
+internal sealed record RuleNeeds(bool Text, bool Attachments, bool Contacts, bool Archived, IReadOnlyCollection<string> Headers)
 {
     public static RuleNeeds Of(IEnumerable<Rule> rules)
     {
         RuleCheck[] checks = [.. rules.SelectMany(r => RuleGraph.StepsOf(r.Steps)).OfType<RuleBranch>().SelectMany(b => ChecksOf(b.Condition))];
-        return new RuleNeeds(checks.Any(c => c.Property == RuleProperty.Text), checks.Any(c => c.Property == RuleProperty.Attachment), checks.Any(c => c.Property == RuleProperty.Contact),
+        return new RuleNeeds(checks.Any(c => c.Property == RuleProperty.Text), checks.Any(c => c.Property == RuleProperty.Attachment), checks.Any(c => c.Property == RuleProperty.Contact), checks.Any(c => c.Property == RuleProperty.Archived),
             [.. checks.Where(c => c.Property == RuleProperty.Header).Select(c => c.Header!).Distinct(StringComparer.OrdinalIgnoreCase)]);
     }
 

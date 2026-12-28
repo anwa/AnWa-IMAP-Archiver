@@ -37,6 +37,12 @@ public enum RuleProperty
     Contact,
     Size,
     Age,
+
+    /// <summary>The day on which the mail arrived.</summary>
+    Date,
+
+    /// <summary>The archive has a copy of the mail.</summary>
+    Archived,
 }
 
 public enum RuleTest
@@ -50,6 +56,9 @@ public enum RuleTest
     Missing,
     Greater,
     Less,
+
+    /// <summary>From a value to another one, both included. A period can be open at one end.</summary>
+    Between,
 }
 
 public enum RuleGroupMode
@@ -224,21 +233,57 @@ public sealed class RuleCheck : RuleCondition
     /// <summary>Name of the header for <see cref="RuleProperty.Header"/>.</summary>
     public string? Header { get; set; }
 
-    /// <summary>Megabytes for the size, days for the age.</summary>
+    /// <summary>Megabytes for the size, days for the age. With <see cref="RuleTest.Between"/> the lower end.</summary>
     public double? Number { get; set; }
+
+    /// <summary>The upper end for <see cref="RuleTest.Between"/>.</summary>
+    public double? NumberTo { get; set; }
+
+    /// <summary>First day of a period, or null when it has no beginning.</summary>
+    public DateOnly? From { get; set; }
+
+    /// <summary>Last day of a period, or null when it has no end.</summary>
+    public DateOnly? To { get; set; }
 
     [JsonIgnore]
     public bool HasValues => Test is RuleTest.Contains or RuleTest.Is or RuleTest.StartsWith;
 
     [JsonIgnore]
-    public bool HasNumber => Test is RuleTest.Greater or RuleTest.Less;
+    public bool HasNumber => Property is RuleProperty.Size or RuleProperty.Age && Test is RuleTest.Greater or RuleTest.Less or RuleTest.Between;
+
+    /// <summary>The properties in the order in which they are offered.</summary>
+    public static IReadOnlyList<RuleProperty> Properties { get; } =
+    [
+        RuleProperty.Subject, RuleProperty.Sender, RuleProperty.Recipient, RuleProperty.Text, RuleProperty.Date, RuleProperty.Age, RuleProperty.Size, RuleProperty.Attachment,
+        RuleProperty.Unread, RuleProperty.Flagged, RuleProperty.Archived, RuleProperty.Contact, RuleProperty.Header,
+    ];
+
+    /// <summary>A new test on a property, to be filled in.</summary>
+    public static RuleCheck For(RuleProperty property)
+    {
+        var check = new RuleCheck();
+        check.ChangeTo(property);
+        return check;
+    }
+
+    /// <summary>Chooses another property. Texts are kept when they fit it.</summary>
+    public void ChangeTo(RuleProperty property)
+    {
+        bool keepsTexts = HasValues && TestsFor(property).Contains(Test);
+        Property = property;
+        Test = keepsTexts ? Test : TestsFor(property)[0];
+        Values = keepsTexts ? Values : [];
+        Header = property == RuleProperty.Header ? "List-Unsubscribe" : null;
+        (Number, NumberTo, From, To) = (null, null, null, null);
+    }
 
     /// <summary>The tests that fit a property; the first one is the default.</summary>
     public static IReadOnlyList<RuleTest> TestsFor(RuleProperty property) => property switch
     {
         RuleProperty.Sender or RuleProperty.Recipient or RuleProperty.Subject or RuleProperty.Text => [RuleTest.Contains, RuleTest.Is, RuleTest.StartsWith],
         RuleProperty.Header => [RuleTest.Present, RuleTest.Missing, RuleTest.Contains],
-        RuleProperty.Size or RuleProperty.Age => [RuleTest.Greater, RuleTest.Less],
+        RuleProperty.Size or RuleProperty.Age => [RuleTest.Greater, RuleTest.Less, RuleTest.Between],
+        RuleProperty.Date => [RuleTest.Between],
         _ => [RuleTest.Yes, RuleTest.No],
     };
 }

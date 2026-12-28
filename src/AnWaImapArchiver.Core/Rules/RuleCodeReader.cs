@@ -542,13 +542,44 @@ internal sealed class RuleCodeReader
 
         if (RuleCode.Numbers.TryGetValue(name.Text, out RuleProperty number))
         {
-            RuleTest test = Has(">") ? RuleTest.Greater : Has("<") ? RuleTest.Less : throw Error($"Nach „{name.Text}“ folgt > oder < und eine Zahl.");
-            bool isNegative = Has("-");
-            Token value = Take();
-            return value is { Kind: Kind.Name, Text: "None" } ? new RuleCheck { Property = number, Test = test }
-                : value.Kind == Kind.Number && double.TryParse(value.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double amount) && double.IsFinite(amount)
-                ? new RuleCheck { Property = number, Test = test, Number = isNegative ? -amount : amount }
-                : throw ErrorAt(value, "Hier fehlt eine Zahl. Kommastellen stehen nach einem Punkt, zum Beispiel 2.5.");
+            if (Has("."))
+            {
+                TakeCompare(RuleCode.Between);
+                Take("(");
+                double? from = ReadNumber();
+                Take(",");
+                double? to = ReadNumber();
+                Take(")");
+                return new RuleCheck { Property = number, Test = RuleTest.Between, Number = from, NumberTo = to };
+            }
+
+            RuleTest test = Has(">") ? RuleTest.Greater : Has("<") ? RuleTest.Less : throw Error($"Nach „{name.Text}“ folgt > oder < und eine Zahl, oder .zwischen(…, …).");
+            return new RuleCheck { Property = number, Test = test, Number = ReadNumber() };
+        }
+
+        if (name.Text == RuleCode.DateName)
+        {
+            Take(".");
+            string kind = TakeCompare(RuleCode.Between, RuleCode.Since, RuleCode.Until);
+            var period = new RuleCheck { Property = RuleProperty.Date, Test = RuleTest.Between };
+            Take("(");
+            if (kind != RuleCode.Until)
+            {
+                period.From = ReadDay();
+            }
+
+            if (kind == RuleCode.Between)
+            {
+                Take(",");
+            }
+
+            if (kind != RuleCode.Since)
+            {
+                period.To = ReadDay();
+            }
+
+            Take(")");
+            return period;
         }
 
         var check = new RuleCheck();
@@ -566,7 +597,7 @@ internal sealed class RuleCodeReader
         }
         else
         {
-            throw ErrorAt(name, $"„mail.{name.Text}“ gibt es nicht. Möglich sind {string.Join(", ", RuleCode.Texts.Keys.Append("kopfzeile(…)").Concat(RuleCode.States.Keys).Concat(RuleCode.Numbers.Keys))}.");
+            throw ErrorAt(name, $"„mail.{name.Text}“ gibt es nicht. Möglich sind {string.Join(", ", RuleCode.Texts.Keys.Append("kopfzeile(…)").Concat(RuleCode.States.Keys).Concat(RuleCode.Numbers.Keys).Append(RuleCode.DateName))}.");
         }
 
         string tests = check.Property == RuleProperty.Header ? "vorhanden, fehlt oder enthält(…)" : "enthält(…), ist(…) oder beginnt_mit(…)";
@@ -592,6 +623,37 @@ internal sealed class RuleCodeReader
         check.Values = ReadTexts(")");
         Take(")");
         return check;
+    }
+
+    private string TakeCompare(params string[] allowed)
+    {
+        string tests = string.Join(" oder ", allowed.Select(a => $"{a}(…)"));
+        Token compare = TakeName($"Hier fehlt der Vergleich: {tests}.");
+        return allowed.Contains(compare.Text) ? compare.Text : throw ErrorAt(compare, $"„{compare.Text}“ passt hier nicht. Möglich ist {tests}.");
+    }
+
+    /// <summary>A number, or null for "None".</summary>
+    private double? ReadNumber()
+    {
+        bool isNegative = Has("-");
+        Token value = Take();
+        return value is { Kind: Kind.Name, Text: "None" } ? null
+            : value.Kind == Kind.Number && double.TryParse(value.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double amount) && double.IsFinite(amount) ? isNegative ? -amount : amount
+            : throw ErrorAt(value, "Hier fehlt eine Zahl. Kommastellen stehen nach einem Punkt, zum Beispiel 2.5.");
+    }
+
+    /// <summary>A day as "2026-01-31" or "31.01.2026", or null for "None".</summary>
+    private DateOnly? ReadDay()
+    {
+        if (IsWord("None"))
+        {
+            Take();
+            return null;
+        }
+
+        Token token = Current;
+        return DateOnly.TryParseExact(TakeText(), [RuleCode.DateFormat, "d.M.yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) ? day
+            : throw ErrorAt(token, "Hier fehlt ein Datum, zum Beispiel \"2026-01-31\".");
     }
 
     #endregion

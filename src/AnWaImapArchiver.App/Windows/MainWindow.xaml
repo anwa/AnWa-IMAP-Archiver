@@ -321,7 +321,17 @@
                                 </TextBox.Style>
                             </TextBox>
                         </DockPanel>
-                        <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Click="OnClearFiltersClick"
+                                    ToolTip="Suche und Filter zurücksetzen" AutomationProperties.Name="Filter zurücksetzen">
+                                <materialDesign:PackIcon Kind="FilterOffOutline" Width="18" Height="18" />
+                            </Button>
+                            <ToggleButton x:Name="AdvancedSwitch" IsChecked="{Binding UsesAdvancedFilter}" Style="{StaticResource MaterialDesignSwitchToggleButton}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Erweiterter Filter"
+                                          ToolTip="Wechselt zwischen den einfachen und dem erweiterten Filter. Nur der angezeigte wirkt." />
+                            <Label Content="Erweiterter Filter" Target="{Binding ElementName=AdvancedSwitch}" VerticalAlignment="Center" Padding="10,0,0,0" MouseLeftButtonUp="OnAdvancedLabelClick" />
+                        </DockPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0" Visibility="{Binding UsesSimpleFilters, Converter={StaticResource BoolToVisibility}}">
                             <ComboBox ItemsSource="{Binding SizeOptions}" SelectedItem="{Binding MinimumSize}" DisplayMemberPath="Name" Width="120" Margin="0,0,16,0"
                                       materialDesign:HintAssist.Hint="Größe" Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
                             <DatePicker SelectedDate="{Binding From}" Width="120" Margin="0,0,16,0" materialDesign:HintAssist.Hint="Von"
@@ -333,25 +343,21 @@
                                       Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
                             <CheckBox Content="Nicht archiviert" IsChecked="{Binding OnlyNotArchived}" VerticalAlignment="Center" Margin="0,8,16,0"
                                       Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
-                            <StackPanel Orientation="Horizontal">
-                                <ComboBox ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding ChosenFilter}" Width="190" Margin="0,0,8,0" MaxDropDownHeight="480"
-                                          materialDesign:HintAssist.Hint="Erweiterter Filter" Style="{StaticResource MaterialDesignFloatingHintComboBox}" AutomationProperties.Name="Erweiterter Filter"
-                                          ToolTip="Ein gespeicherter Filter oder eine Regel. Eine Regel zeigt hier nur die Mails, für die sie etwas vorsieht; sie wird nicht ausgeführt.">
-                                    <ComboBox.ItemContainerStyle>
-                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
-                                            <Setter Property="IsEnabled" Value="{Binding CanChoose}" />
-                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                                        </Style>
-                                    </ComboBox.ItemContainerStyle>
-                                </ComboBox>
-                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="Erweitert…" VerticalAlignment="Center" Margin="0,8,8,0" Click="OnFiltersClick"
-                                        ToolTip="Eigene Filter mit verknüpften Bedingungen erstellen, wie bei den Regeln" />
-                                <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Margin="0,8,0,0" Click="OnClearFiltersClick"
-                                        ToolTip="Suche und Filter zurücksetzen" AutomationProperties.Name="Filter zurücksetzen">
-                                    <materialDesign:PackIcon Kind="FilterOffOutline" Width="18" Height="18" />
-                                </Button>
-                            </StackPanel>
                         </WrapPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,4,0,0" Visibility="{Binding UsesAdvancedFilter, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Bearbeiten…" VerticalAlignment="Center" Margin="12,8,0,0" Click="OnFiltersClick"
+                                    ToolTip="Filter mit verknüpften Bedingungen erstellen und ändern, wie bei den Regeln" />
+                            <ComboBox ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding ChosenFilter}" MaxDropDownHeight="480"
+                                      materialDesign:HintAssist.Hint="Filter oder Regel" Style="{StaticResource MaterialDesignFloatingHintComboBox}" AutomationProperties.Name="Filter oder Regel"
+                                      ToolTip="Ein gespeicherter Filter oder eine Regel. Eine Regel zeigt hier nur die Mails, für die sie etwas vorsieht; sie wird nicht ausgeführt.">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
+                                        <Setter Property="IsEnabled" Value="{Binding CanChoose}" />
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
+                            </ComboBox>
+                        </DockPanel>
 
                         <Border DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <DockPanel>

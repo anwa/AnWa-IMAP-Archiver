@@ -49,6 +49,8 @@ public static class RuleCode
         ["nicht_markiert"] = (RuleProperty.Flagged, RuleTest.No),
         ["kontakt"] = (RuleProperty.Contact, RuleTest.Yes),
         ["kein_kontakt"] = (RuleProperty.Contact, RuleTest.No),
+        ["archiviert"] = (RuleProperty.Archived, RuleTest.Yes),
+        ["nicht_archiviert"] = (RuleProperty.Archived, RuleTest.No),
     };
 
     internal static readonly Dictionary<string, RuleProperty> Numbers = new(StringComparer.Ordinal)
@@ -56,6 +58,13 @@ public static class RuleCode
         ["größe_mb"] = RuleProperty.Size,
         ["alter_tage"] = RuleProperty.Age,
     };
+
+    /// <summary>The day of a mail with a period: <c>zwischen("2026-01-01", "2026-03-31")</c>, <c>ab(…)</c> or <c>bis(…)</c>.</summary>
+    internal const string DateName = "datum";
+    internal const string DateFormat = "yyyy-MM-dd";
+    internal const string Between = "zwischen";
+    internal const string Since = "ab";
+    internal const string Until = "bis";
 
     internal static readonly Dictionary<string, RuleGroupMode> Groups = new(StringComparer.Ordinal)
     {
@@ -253,7 +262,18 @@ public static class RuleCode
 
         if (Numbers.FirstOrDefault(n => n.Value == check.Property).Key is { } number && check.HasNumber)
         {
-            return $"mail.{number} {(check.Test == RuleTest.Greater ? '>' : '<')} {(check.Number is { } value ? value.ToString("0.###############", CultureInfo.InvariantCulture) : "None")}";
+            return check.Test == RuleTest.Between ? $"mail.{number}.{Between}({Number(check.Number)}, {Number(check.NumberTo)})"
+                : $"mail.{number} {(check.Test == RuleTest.Greater ? '>' : '<')} {Number(check.Number)}";
+        }
+
+        if (check is { Property: RuleProperty.Date, Test: RuleTest.Between })
+        {
+            return $"mail.{DateName}." + (check switch
+            {
+                { From: not null, To: null } => $"{Since}({Day(check.From)})",
+                { From: null, To: not null } => $"{Until}({Day(check.To)})",
+                _ => $"{Between}({Day(check.From)}, {Day(check.To)})",
+            });
         }
 
         string start = "mail." + (check.Property == RuleProperty.Header
@@ -264,6 +284,10 @@ public static class RuleCode
             // Does not fit the property; the rule has a problem, and the code says which test it is.
             : $"{start}.{check.Test.ToString().ToLowerInvariant()}";
     }
+
+    private static string Number(double? value) => value?.ToString("0.###############", CultureInfo.InvariantCulture) ?? "None";
+
+    private static string Day(DateOnly? day) => day is { } known ? Quote(known.ToString(DateFormat, CultureInfo.InvariantCulture)) : "None";
 
     private static string Action(RuleAction action)
     {

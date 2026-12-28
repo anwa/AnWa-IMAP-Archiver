@@ -32,7 +32,8 @@ public sealed partial class RuleCodeView : UserControl
         ("VERKNÜPFEN", [" and ", " or ", "not "]),
         ("TEXTE DER MAIL", ["mail.absender.enthält(\"\")", "mail.empfänger.enthält(\"\")", "mail.betreff.enthält(\"\", \"\")", "mail.betreff.ist(\"\")", "mail.betreff.beginnt_mit(\"\")", "mail.text.enthält(\"\")",
             "mail.kopfzeile(\"X-Spam\").vorhanden", "mail.kopfzeile(\"X-Spam\").fehlt", "mail.kopfzeile(\"X-Spam\").enthält(\"\")"]),
-        ("ZUSTAND DER MAIL", ["mail.anhang", "mail.ohne_anhang", "mail.ungelesen", "mail.gelesen", "mail.markiert", "mail.nicht_markiert", "mail.kontakt", "mail.kein_kontakt", "mail.größe_mb > 10", "mail.alter_tage > 30"]),
+        ("ZUSTAND DER MAIL", ["mail.anhang", "mail.ohne_anhang", "mail.ungelesen", "mail.gelesen", "mail.markiert", "mail.nicht_markiert", "mail.kontakt", "mail.kein_kontakt", "mail.archiviert", "mail.nicht_archiviert"]),
+        ("GRÖSSE UND DATUM", ["mail.größe_mb > 10", "mail.größe_mb.zwischen(1, 5)", "mail.datum.zwischen(\"2026-01-01\", \"2026-12-31\")", "mail.datum.ab(\"2026-01-01\")", "mail.datum.bis(\"2026-12-31\")", "mail.alter_tage > 30", "mail.alter_tage.zwischen(7, 30)"]),
         (ActionTitle, ["verschieben(\"Ordner\")", "kopieren(\"Ordner\")", "archivieren()", "papierkorb()", "markieren()", "als_gelesen_markieren()", "behalten()"]),
     ];
 

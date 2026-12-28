@@ -118,9 +118,14 @@ public static class RuleValidation
         string name = $"„{RuleText.Name(check.Property)}“";
         return !RuleCheck.TestsFor(check.Property).Contains(check.Test) ? $"Der Vergleich passt nicht zu {name}."
             : place == RulePlace.Archive && check.Property is RuleProperty.Unread or RuleProperty.Flagged ? $"{name} ist im Archiv nicht bekannt."
+            : place == RulePlace.Archive && check.Property == RuleProperty.Archived ? $"Im Archiv ist jede Mail archiviert, {name} hilft hier nicht."
             : check.Property == RuleProperty.Header && !IsHeaderName(check.Header) ? "Bitte den Namen der Kopfzeile eintragen, zum Beispiel List-Unsubscribe."
             : check.HasValues && !check.Values.Any(v => !string.IsNullOrWhiteSpace(v)) ? $"Bei {name} fehlt der Suchtext."
             : check.HasNumber && check.Number is not >= 0 ? $"Bei {name} fehlt die Zahl."
+            : check is { HasNumber: true, Test: RuleTest.Between, NumberTo: null } ? $"Bei {name} fehlt die zweite Zahl."
+            : check is { HasNumber: true, Test: RuleTest.Between } && check.NumberTo < check.Number ? $"Bei {name} ist die zweite Zahl kleiner als die erste."
+            : check is { Property: RuleProperty.Date, From: null, To: null } ? $"Bei {name} fehlt ein Datum. „Von“ oder „Bis“ genügt."
+            : check.Property == RuleProperty.Date && check.To < check.From ? $"Bei {name} liegt „Bis“ vor „Von“."
             : null;
     }
 

@@ -155,6 +155,8 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
             Rule[] here = [.. rules.Where(r => IsFor(r, folder))];
             RuleNeeds wanted = RuleNeeds.Of(here);
             uint validity = await connection.OpenFolderAsync(folder.FullName, writable: false, cancellationToken).ConfigureAwait(false);
+            HashSet<uint>? archived = !wanted.Archived || archive is null ? null
+                : archive.Index.GetFolders().FirstOrDefault(f => f.AccountIdentity == account.Identity && f.FullName == folder.FullName) is { } indexed ? [.. archive.Index.GetArchivedUids(indexed.Id, validity).Keys] : [];
             IReadOnlyList<uint> uids = await connection.GetUidsAsync(cancellationToken).ConfigureAwait(false);
             int done = 0;
             foreach (uint[] batch in uids.OrderDescending().Chunk(BatchSize))
@@ -175,6 +177,7 @@ public sealed class RulePlanner(IMailConnector connector, ILogger<RulePlanner> l
                         HasAttachments = wanted.Attachments ? message.HasAttachments : null,
                         IsUnread = !message.IsSeen,
                         IsFlagged = message.IsFlagged,
+                        IsArchived = archived?.Contains(message.Uid),
                         IsContact = MailFactsReader.IsContact(contacts, message.Sender),
                     };
                     if (headers.TryGetValue(message.Uid, out IReadOnlyDictionary<string, string?>? found))

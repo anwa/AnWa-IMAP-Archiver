@@ -14,10 +14,13 @@ A rule set is an ordered list. A rule has a stable ID, a name, a switch, a scope
 |---|---|
 | Sender, recipient, subject, text | contains one of, is exactly, begins with |
 | Any header | present, missing, contains |
-| Attachment, unread, flagged, sender is a contact | yes, no |
-| Size, age | greater, less |
+| Attachment, unread, flagged, archived, sender is a contact | yes, no |
+| Size, age | greater, less, between |
+| Date of arrival | period with a first day, a last day or both |
 
 "Contact" means an address that the user has written to, taken from the sent folders. The list stays on the computer.
+
+Ranges and periods include both ends; days are those of the time zone of the computer. "Archived" follows from the index of the archive. It is unknown without an open archive, and it is no proof for a deletion.
 
 A property that is unknown, for example text that is not loaded, is neither true nor false. A mail whose result depends on it is reported and not touched. "None" must not turn an unknown value into a match.
 
@@ -78,7 +81,8 @@ def rechnungen(mail):
 
 - `ort` is "Server" or "Archiv"; `ordner` is "Posteingang", "Alle" or a list; without `konten` the rule is for all accounts.
 - Texts: `absender`, `empfänger`, `betreff`, `text` with `.enthält(…)`, `.ist(…)`, `.beginnt_mit(…)`; `kopfzeile("Name")` with `.vorhanden`, `.fehlt`, `.enthält(…)`.
-- States: `anhang`, `ohne_anhang`, `ungelesen`, `gelesen`, `markiert`, `nicht_markiert`, `kontakt`, `kein_kontakt`. Numbers: `größe_mb`, `alter_tage` with `>` or `<`.
+- States: `anhang`, `ohne_anhang`, `ungelesen`, `gelesen`, `markiert`, `nicht_markiert`, `kontakt`, `kein_kontakt`, `archiviert`, `nicht_archiviert`. Numbers: `größe_mb`, `alter_tage` with `>`, `<` or `.zwischen(1, 5)`.
+- Dates: `datum` with `.zwischen("2026-01-01", "2026-03-31")`, `.ab(…)` or `.bis(…)`. "31.03.2026" is read, too. `None` stands for a value that is missing.
 - Actions: `verschieben("Ordner", konto="…")`, `kopieren("Ordner")`, `archivieren()`, `papierkorb()`, `markieren()`, `als_gelesen_markieren()`, `behalten()`.
 - A condition whose result goes to several blocks gets a name. A name that nothing uses is a loose condition; loose steps stand below `with nicht_verbunden():`.
 - `alle(…)`, `eine(…)` and `nicht()` stand for groups with fewer than two conditions, and `if ...:` for a branch without a condition.
@@ -91,6 +95,7 @@ A filter has the blocks of a rule with the place `RulePlace.View` and the only a
 
 - A filter has no mailboxes and folders of its own; it tests the mails of the chosen account and folder. In the archive these are the rows that the search has found.
 - `MailFilter` only reads. It takes what the list knows, and loads headers and texts only of mails that are not decided without them. Every mail is tested once per filter.
+- A switch shows either the simple filters or the advanced one, and only the one that is shown has an effect. The search applies to both.
 - A mail without a clear answer is hidden and counted above the list. Until a mail is tested it is hidden, too, so that nobody selects a mail that does not match.
 - A rule stands for a filter through `MailFilter.FromRule`: every first action on a way becomes "Anzeigen", and the scope is left out. The rule itself does not run and is not changed.
 - `RulePlanner` never takes a filter, and the stores and the code refuse the other kind.

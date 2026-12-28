@@ -20,6 +20,8 @@ public static class RuleText
         RuleProperty.Flagged => "Markiert",
         RuleProperty.Contact => "Absender ist ein Kontakt",
         RuleProperty.Size => "Größe (MB)",
+        RuleProperty.Date => "Datum (Zeitraum)",
+        RuleProperty.Archived => "Archiviert",
         _ => "Alter (Tage)",
     };
 
@@ -33,6 +35,7 @@ public static class RuleText
         RuleTest.Present => "vorhanden",
         RuleTest.Missing => "fehlt",
         RuleTest.Greater => "größer als",
+        RuleTest.Between => "zwischen",
         _ => "kleiner als",
     };
 
@@ -86,8 +89,19 @@ public static class RuleText
         string number = check.Number?.ToString("0.######", s_german) ?? "?";
         string relation = check.Test == RuleTest.Greater ? "über" : "unter";
         string values = Join(check.Values);
+        string range = $"{number} bis {check.NumberTo?.ToString("0.######", s_german) ?? "?"}";
         return check.Property switch
         {
+            RuleProperty.Size when check.Test == RuleTest.Between => $"Größe {range} MB",
+            RuleProperty.Age when check.Test == RuleTest.Between => $"{range} Tage alt",
+            RuleProperty.Date => "Datum " + (check switch
+            {
+                { From: { } from, To: { } to } => from == to ? Day(from) : $"{Day(from)} bis {Day(to)}",
+                { From: { } from } => $"ab {Day(from)}",
+                { To: { } to } => $"bis {Day(to)}",
+                _ => "?",
+            }),
+            RuleProperty.Archived => check.Test == RuleTest.Yes ? "archiviert" : "nicht archiviert",
             RuleProperty.Size => $"Größe {relation} {number} MB",
             RuleProperty.Age => check.Test == RuleTest.Greater ? $"älter als {number} Tage" : $"jünger als {number} Tage",
             RuleProperty.Attachment => check.Test == RuleTest.Yes ? "mit Anhang" : "ohne Anhang",
@@ -98,6 +112,8 @@ public static class RuleText
             _ => $"{Name(check.Property)} {(check.Test == RuleTest.Contains ? "enthält" : Name(check.Test))} {(values.Length == 0 ? "?" : values)}",
         };
     }
+
+    private static string Day(DateOnly day) => day.ToString("dd.MM.yyyy", s_german);
 
     /// <summary>Texts separated by commas; a text with a comma is put in quotation marks.</summary>
     public static string Join(IEnumerable<string> values) => string.Join(", ", values.Select(v => v.Contains(',', StringComparison.Ordinal) || v.StartsWith('"') ? $"\"{v}\"" : v));

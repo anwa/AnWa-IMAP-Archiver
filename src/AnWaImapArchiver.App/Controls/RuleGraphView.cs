@@ -64,6 +64,7 @@ public sealed class RuleGraphView : UserControl
     private readonly ScaleTransform _zoom = new(1, 1);
     private readonly ScrollViewer _scroll;
     private readonly StackPanel _details = new() { Margin = new Thickness(16, 0, 8, 0) };
+    private const string CheckPrefix = "Check:";
     private readonly WrapPanel _palette = new();
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
     private readonly Slider _zoomSlider = new() { Minimum = MinZoom, Maximum = MaxZoom, Value = 1, Width = 110, VerticalAlignment = VerticalAlignment.Center, Focusable = true, SmallChange = 0.1, LargeChange = 0.25, ToolTip = "Zoom, auch mit dem Mausrad" };
@@ -266,7 +267,18 @@ public sealed class RuleGraphView : UserControl
                 nameof(RuleCheck) => "Bedingung",
                 _ => Enum.TryParse(name, out RuleGroupMode mode) ? RuleText.BlockName(mode) : RuleText.Name(Enum.Parse<RuleActionKind>(name)),
             };
-            Button button = RuleEditor.Command("+ " + title, () => Add(name, null, null));
+            Button button = RuleEditor.Command("+ " + title, () => { });
+            button.Click += (_, _) =>
+            {
+                if (name == nameof(RuleCheck))
+                {
+                    RuleEditor.ChooseProperty(button, property => Add(CheckPrefix + property, null, null));
+                }
+                else
+                {
+                    Add(name, null, null);
+                }
+            };
             button.Tag = name;
             button.ToolTip = "Anklicken fügt den Baustein an der ausgewählten Stelle ein. Er lässt sich auch in die Fläche oder auf eine Linie ziehen.";
             button.MouseEnter += (_, _) => ShowHint(name);
@@ -287,10 +299,12 @@ public sealed class RuleGraphView : UserControl
         }
     }
 
+    /// <summary>A new block; <see cref="CheckPrefix"/> with a property stands for a condition that tests it.</summary>
     private static RuleNode? Create(string name) => name switch
     {
         nameof(RuleBranch) => new RuleBranch(),
-        nameof(RuleCheck) => new RuleCheck { Property = RuleProperty.Subject },
+        nameof(RuleCheck) => RuleCheck.For(RuleProperty.Subject),
+        _ when name.StartsWith(CheckPrefix, StringComparison.Ordinal) => RuleCheck.For(Enum.Parse<RuleProperty>(name[CheckPrefix.Length..])),
         _ => Enum.TryParse(name, out RuleGroupMode mode) ? new RuleGroup { Mode = mode } : Enum.TryParse(name, out RuleActionKind kind) ? new RuleAction { Kind = kind } : null,
     };
 

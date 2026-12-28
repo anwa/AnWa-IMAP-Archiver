@@ -104,7 +104,14 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 - [x] Filters saved, exported and imported apart from the rules
 - [ ] Tested by the user with real accounts
 
-## M15 – Rules and Thunderbird (v0.15.0)
+## M15 – More properties and one filter at a time (`feature/filter-properties`, v0.15.0)
+
+- [x] Period of dates, range for size and age, and "archived" for rules and filters, in the form, the graph and the code
+- [x] "+ Bedingung" offers all properties
+- [x] A switch shows either the simple filters or the advanced one, and only that one has an effect
+- [ ] Tested by the user with real accounts
+
+## M16 – Rules and Thunderbird (v0.16.0)
 
 - [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
 
