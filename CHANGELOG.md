@@ -2,7 +2,7 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
-## v0.10.0 (unreleased)
+## v0.10.0 (2026-12-28)
 
 - New: the window "Regeln" sorts mails on the server and in the archive. A rule has nested conditions (all, any, none) on sender, recipient, subject, text, any header, attachment, contact, size, age and state, with "then" and "else". It moves, copies, archives, flags, marks as read, puts into the trash or keeps a mail.
 - New: rules are edited in a form or as connected blocks. Both show the same rule.
