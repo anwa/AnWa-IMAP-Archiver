@@ -2,6 +2,15 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.11.0 (2026-12-28)
+
+- New: conditions, "UND", "ODER" and "NICHT" are blocks of their own in the graph. Solid lines show the way of the mail, dashed ones the results of the conditions. A result can go to several blocks.
+- New: the way of a mail from the dry run also shows the result of every condition.
+- New: the size of a block can be changed with the mouse at its lower right corner, or with Shift and the arrow keys. Size and place are saved. A double click on the corner fits the size to the text.
+- Changed: the form separates conditions by a line with "UND" or "ODER", and every group has its own frame, so that it is clear how they belong together.
+- Changed: a block that grows moves the blocks away that it would cover.
+- Changed: the rules are saved in a new format that earlier versions do not read. Existing rules are taken over; their graph is arranged once anew.
+
 ## v0.10.0 (2026-12-28)
 
 - New: the window "Regeln" sorts mails on the server and in the archive. A rule has nested conditions (all, any, none) on sender, recipient, subject, text, any header, attachment, contact, size, age and state, with "then" and "else". It moves, copies, archives, flags, marks as read, puts into the trash or keeps a mail.

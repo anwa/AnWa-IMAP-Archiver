@@ -50,8 +50,11 @@ A property that is unknown, for example text that is not loaded, is neither true
 ## Views
 
 - The form and the graphical editor edit the same steps. A rule that one view can build is complete in the other.
-- The graph is a tree: every block has one input. Positions of blocks are stored, but have no meaning for the evaluation.
-- The graph shows the way of a chosen mail through the rule.
+- Conditions and groups are blocks of their own (user decision, 2026-12-28); there is no list in the "Wenn" block. The result of a condition can go to several blocks, but never in a circle. In the file these are copies with the same ID; copies that differ are separate conditions.
+- `RuleGraph.Normalize` brings conditions into the form of the graph without a change of their meaning: "Wenn" and "NICHT" have one input, and "none of these" becomes "NICHT" with an "ODER" before it. The form shows both as one group.
+- A condition whose result goes nowhere is a loose block and counts as a problem of the rule.
+- The steps are a tree: every step has one input. Positions and sizes of blocks are stored, but have no meaning for the evaluation.
+- The graph shows the way of a chosen mail through the rule and the result of every condition.
 - The folder structure shows the number of rules per folder, lists them and jumps to a rule.
 
 ## Storage

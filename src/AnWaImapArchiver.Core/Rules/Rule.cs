@@ -104,10 +104,18 @@ public sealed class Rule
     /// <summary>Blocks of the graph that are not connected with the source. They never run.</summary>
     public List<RuleChain> Loose { get; set; } = [];
 
+    /// <summary>Conditions of the graph whose result goes nowhere. They have no effect.</summary>
+    public List<RuleCondition> LooseConditions { get; set; } = [];
+
     /// <summary>Place of the source block in the graph.</summary>
     public double? X { get; set; }
 
     public double? Y { get; set; }
+
+    /// <summary>Size of the source block when the user has changed it; otherwise it follows from the text.</summary>
+    public double? Width { get; set; }
+
+    public double? Height { get; set; }
 
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
 }
@@ -118,18 +126,26 @@ public sealed class RuleChain
     public List<RuleStep> Steps { get; set; } = [];
 }
 
-/// <summary>An action or a branch. The place in the graph has no meaning for the result.</summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
-[JsonDerivedType(typeof(RuleAction), "Action")]
-[JsonDerivedType(typeof(RuleBranch), "Branch")]
-public abstract class RuleStep
+/// <summary>A block of the graph. Its place and size have no meaning for the result.</summary>
+public abstract class RuleNode
 {
     public string Id { get; set; } = Rule.NewId();
 
     public double? X { get; set; }
 
     public double? Y { get; set; }
+
+    /// <summary>Size of the block when the user has changed it; otherwise it follows from the text.</summary>
+    public double? Width { get; set; }
+
+    public double? Height { get; set; }
 }
+
+/// <summary>An action or a branch.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
+[JsonDerivedType(typeof(RuleAction), "Action")]
+[JsonDerivedType(typeof(RuleBranch), "Branch")]
+public abstract class RuleStep : RuleNode;
 
 public sealed class RuleAction : RuleStep
 {
@@ -152,6 +168,10 @@ public sealed class RuleAction : RuleStep
 /// <summary>A condition with the steps for both results. A branch is the last step of its list.</summary>
 public sealed class RuleBranch : RuleStep
 {
+    /// <summary>
+    /// The outermost group. After <see cref="RuleGraph.Normalize"/> it only holds the one condition that is connected with
+    /// the block, or nothing.
+    /// </summary>
     public RuleGroup Condition { get; set; } = new();
 
     public List<RuleStep> Then { get; set; } = [];
@@ -159,10 +179,13 @@ public sealed class RuleBranch : RuleStep
     public List<RuleStep> Else { get; set; } = [];
 }
 
+/// <summary>
+/// A test or a group. The same object can stand in several places; in a file these are copies with the same ID.
+/// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
 [JsonDerivedType(typeof(RuleGroup), "Group")]
 [JsonDerivedType(typeof(RuleCheck), "Check")]
-public abstract class RuleCondition;
+public abstract class RuleCondition : RuleNode;
 
 public sealed class RuleGroup : RuleCondition
 {

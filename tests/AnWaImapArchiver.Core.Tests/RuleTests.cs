@@ -255,7 +255,7 @@ public sealed class RuleTests
 
         RuleGraph.Arrange(rule, all: false);
 
-        (double, double)[] places = [.. RuleGraph.AllSteps(rule).Select(s => (s.X!.Value, s.Y!.Value))];
+        (double, double)[] places = [.. RuleGraph.AllNodes(rule).Select(s => (s.X!.Value, s.Y!.Value))];
         Assert.Equal(places.Length, places.Distinct().Count());
 
         // A block that the user has placed stays there.
@@ -264,6 +264,145 @@ public sealed class RuleTests
         Assert.Equal(777, outer.X);
         RuleGraph.Arrange(rule, all: true);
         Assert.NotEqual(777, outer.X);
+    }
+
+    [Fact]
+    public void A_block_that_grows_moves_the_following_ones_away()
+    {
+        RuleBranch inner = When(Check(RuleProperty.Attachment, RuleTest.Yes), Do(RuleActionKind.Trash));
+        inner.Else.Add(Do(RuleActionKind.Keep));
+        RuleBranch outer = When(Check(RuleProperty.Flagged, RuleTest.Yes), inner);
+        outer.Else.Add(Do(RuleActionKind.Flag));
+        Rule rule = Rule("Größe", outer);
+        RuleGraph.Add(rule, Do(RuleActionKind.Keep));
+        RuleGraph.Arrange(rule, all: false);
+        (double? X, double? Y) place = (outer.X, outer.Y);
+
+        BlockSize SizeOf(RuleNode? node) => node == outer ? new(500, 400) : node == inner ? new(220, 300) : RuleGraph.SizeFor(node);
+        RuleGraph.Arrange(rule, all: false, SizeOf);
+
+        Assert.Equal(place, (outer.X, outer.Y));
+        (double X, double Y, BlockSize Size)[] blocks = [(rule.X!.Value, rule.Y!.Value, SizeOf(null)), .. RuleGraph.AllNodes(rule).Select(s => (s.X!.Value, s.Y!.Value, SizeOf(s)))];
+        Assert.DoesNotContain(blocks, a => blocks.Any(b => a != b && a.X < b.X + b.Size.Width && b.X < a.X + a.Size.Width && a.Y < b.Y + b.Size.Height && b.Y < a.Y + a.Size.Height));
+    }
+
+    [Fact]
+    public void A_condition_becomes_blocks_with_the_same_meaning()
+    {
+        RuleCheck header = new() { Property = RuleProperty.Header, Test = RuleTest.Present, Header = "List-Unsubscribe" };
+        RuleGroup none = new() { Mode = RuleGroupMode.None, Items = [Check(RuleProperty.Flagged, RuleTest.Yes), Check(RuleProperty.Contact, RuleTest.Yes)] };
+        RuleBranch branch = When(All(header, none), Do(RuleActionKind.Keep));
+        Rule rule = Rule("Newsletter", branch);
+        string text = RuleText.Describe(branch.Condition);
+
+        RuleGraph.Normalize(rule);
+        RuleGraph.Normalize(rule);
+
+        RuleGroup and = Assert.IsType<RuleGroup>(Assert.Single(branch.Condition.Items));
+        RuleGroup or = Assert.IsType<RuleGroup>(Assert.Single(none.Items));
+        Assert.Equal((RuleGroupMode.All, RuleGroupMode.Any), (and.Mode, or.Mode));
+        Assert.Equal([new(and, branch), new(header, and), new(none, and), new(or, none), new(or.Items[0], or), new(or.Items[1], or)], RuleGraph.GetConditionLinks(rule));
+        Assert.Equal(6, RuleGraph.AllConditions(rule).Count);
+        Assert.Equal("Kopfzeile List-Unsubscribe vorhanden und nicht (markiert oder Absender ist ein Kontakt)", text);
+        Assert.Equal(text, RuleText.Describe(branch.Condition));
+
+        RuleWalk walk = RuleEvaluator.Walk(rule, s_mail, s_now);
+        Assert.Equal(RuleActionKind.Keep, walk.Placement?.Kind);
+        Assert.Equal((true, true, true, false, false), (walk.Results[and.Id], walk.Results[header.Id], walk.Results[none.Id], walk.Results[or.Id], walk.Results[or.Items[0].Id]));
+    }
+
+    [Fact]
+    public void Results_are_connected_and_can_be_used_several_times()
+    {
+        RuleBranch first = new(), second = new();
+        first.Else.Add(second);
+        Rule rule = Rule("Logik", first);
+        RuleCheck a = Check(RuleProperty.Attachment, RuleTest.Yes), b = Check(RuleProperty.Flagged, RuleTest.Yes);
+        RuleGroup or = new() { Mode = RuleGroupMode.Any }, not = new() { Mode = RuleGroupMode.None };
+        foreach (RuleCondition condition in new RuleCondition[] { a, b, or, not })
+        {
+            RuleGraph.Add(rule, condition);
+        }
+
+        RuleGraph.Connect(rule, a, or);
+        RuleGraph.Connect(rule, b, or);
+        RuleGraph.Connect(rule, or, not);
+        RuleGraph.Connect(rule, not, first);
+        RuleGraph.Connect(rule, b, second);
+
+        Assert.Empty(rule.LooseConditions);
+        Assert.Equal([second, or], RuleGraph.TargetsOf(rule, b));
+        Assert.NotNull(RuleGraph.WhyNot(rule, b, a));
+        Assert.NotNull(RuleGraph.WhyNot(rule, a, or));
+        Assert.NotNull(RuleGraph.WhyNot(rule, not, or));
+        Assert.NotNull(RuleGraph.WhyNot(rule, or, or));
+        Assert.NotNull(RuleGraph.WhyNot(rule, a, Do(RuleActionKind.Keep)));
+
+        // "Wenn" and "NICHT" have one input: the new condition takes it, the old one stays as a loose block.
+        RuleGraph.Connect(rule, a, first);
+        Assert.Equal([a], first.Condition.Items);
+        Assert.Equal([not], rule.LooseConditions);
+        RuleGraph.Disconnect(rule, a, first);
+        Assert.Equal([not], rule.LooseConditions);
+        RuleGraph.Remove(rule, or);
+        Assert.Empty(not.Items);
+        Assert.Equal([not, a], rule.LooseConditions);
+        Assert.Equal([second], RuleGraph.TargetsOf(rule, b));
+    }
+
+    [Fact]
+    public void A_new_condition_goes_where_it_fits()
+    {
+        RuleBranch branch = new();
+        Rule rule = Rule("Einfügen", branch);
+        RuleCheck a = Insert(branch, Check(RuleProperty.Attachment, RuleTest.Yes));
+        Assert.Equal([a], branch.Condition.Items);
+        RuleGroup and = Insert(a, new RuleGroup());
+        Assert.Equal([and], branch.Condition.Items);
+        RuleCheck b = Insert(and, Check(RuleProperty.Flagged, RuleTest.Yes));
+        RuleCheck c = Insert(b, Check(RuleProperty.Unread, RuleTest.Yes));
+        Assert.Equal([a, b, c], and.Items);
+        RuleGroup not = Insert(b, new RuleGroup { Mode = RuleGroupMode.None });
+        Assert.Equal([a, not, c], and.Items);
+        Assert.Equal([b], not.Items);
+        RuleGroup or = Insert(branch, new RuleGroup { Mode = RuleGroupMode.Any });
+        Assert.Equal([or], branch.Condition.Items);
+        Assert.Equal([and], or.Items);
+        Assert.Empty(rule.LooseConditions);
+
+        // There is no free input.
+        RuleCheck loose = Insert(branch, Check(RuleProperty.Contact, RuleTest.Yes));
+        Assert.Equal([loose], rule.LooseConditions);
+
+        T Insert<T>(RuleNode beside, T condition) where T : RuleCondition
+        {
+            RuleGraph.Add(rule, condition);
+            RuleGraph.Insert(rule, beside, condition);
+            return condition;
+        }
+    }
+
+    [Fact]
+    public void Conditions_get_places_beside_their_branch()
+    {
+        RuleBranch inner = When(new RuleGroup { Mode = RuleGroupMode.Any, Items = [Check(RuleProperty.Attachment, RuleTest.Yes), Check(RuleProperty.Unread, RuleTest.Yes)] }, Do(RuleActionKind.Trash));
+        inner.Else.Add(Do(RuleActionKind.Keep));
+        RuleBranch outer = When(All(Check(RuleProperty.Flagged, RuleTest.Yes), new RuleGroup { Mode = RuleGroupMode.None, Items = [Check(RuleProperty.Contact, RuleTest.Yes), Check(RuleProperty.Subject, RuleTest.Is, "a")] }), inner);
+        outer.Else.Add(Do(RuleActionKind.Flag));
+        Rule rule = Rule("Plätze", outer);
+        RuleGraph.Add(rule, Check(RuleProperty.Subject, RuleTest.Is, "b"));
+
+        RuleGraph.Arrange(rule, all: true);
+
+        (double X, double Y, BlockSize Size)[] blocks = [(rule.X!.Value, rule.Y!.Value, RuleGraph.SizeFor(null)), .. RuleGraph.AllNodes(rule).Select(n => (n.X!.Value, n.Y!.Value, RuleGraph.SizeFor(n)))];
+        Assert.DoesNotContain(blocks, a => blocks.Any(b => a != b && a.X < b.X + b.Size.Width && b.X < a.X + a.Size.Width && a.Y < b.Y + b.Size.Height && b.Y < a.Y + a.Size.Height));
+        Assert.All(blocks, b => Assert.True(b.X >= 0 && b.Y >= 0));
+        Assert.All(RuleGraph.GetConditionLinks(rule), l => Assert.True(l.From.X < l.To.X));
+
+        // A tree that grows to the left moves everything, so that nothing lies outside.
+        rule.X = outer.X = 0;
+        RuleGraph.Arrange(rule, all: false);
+        Assert.All(RuleGraph.AllNodes(rule), n => Assert.True(n.X >= 0));
     }
 
     [Fact]
@@ -300,7 +439,8 @@ public sealed class RuleStoreTests : IDisposable
     public void Rules_are_saved_and_loaded_unchanged()
     {
         Assert.Empty(Store.Load(out _));
-        Rule rule = RuleTests.Rule("Ä", RuleTests.When(RuleTests.Check(RuleProperty.Subject, RuleTest.Contains, "ü"), new RuleAction { Kind = RuleActionKind.Move, Folder = "A/B", Account = "max@imap.example", X = 5, Y = 6 }));
+        Rule rule = RuleTests.Rule("Ä", RuleTests.When(RuleTests.Check(RuleProperty.Subject, RuleTest.Contains, "ü"), new RuleAction { Kind = RuleActionKind.Move, Folder = "A/B", Account = "max@imap.example", X = 5, Y = 6, Width = 300, Height = 120 }));
+        rule.Width = 250;
         RuleGraph.Add(rule, RuleTests.Do(RuleActionKind.Keep));
         Store.Save([rule]);
 
@@ -308,6 +448,53 @@ public sealed class RuleStoreTests : IDisposable
 
         Assert.Null(problem);
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(rule, JsonFile.Options), System.Text.Json.JsonSerializer.Serialize(loaded, JsonFile.Options));
+    }
+
+    [Fact]
+    public void A_condition_in_two_places_stays_one_after_loading()
+    {
+        RuleCheck shared = RuleTests.Check(RuleProperty.Flagged, RuleTest.Yes);
+        RuleBranch second = RuleTests.When(shared, RuleTests.Do(RuleActionKind.Keep));
+        RuleBranch first = RuleTests.When(RuleTests.All(shared, RuleTests.Check(RuleProperty.Attachment, RuleTest.Yes)), second);
+        Rule rule = RuleTests.Rule("Zweimal", first);
+        RuleGraph.Normalize(rule);
+        RuleGraph.Add(rule, RuleTests.Check(RuleProperty.Unread, RuleTest.Yes));
+        Store.Save([rule]);
+
+        Rule loaded = Assert.Single(Store.Load(out _));
+
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(rule, JsonFile.Options), System.Text.Json.JsonSerializer.Serialize(loaded, JsonFile.Options));
+        RuleCondition one = Assert.Single(((RuleBranch)((RuleBranch)loaded.Steps[0]).Then[0]).Condition.Items);
+        Assert.Equal(2, RuleGraph.TargetsOf(loaded, one).Count);
+        Rule copy = RuleStore.Duplicate(loaded);
+        Assert.Equal(4, RuleGraph.AllConditions(copy).Count);
+        Assert.Empty(RuleGraph.AllNodes(copy).Select(n => n.Id).Intersect(RuleGraph.AllNodes(loaded).Select(n => n.Id)));
+
+        // The same ID with another content is another condition.
+        string path = Path.Combine(_folder, RuleStore.FileName);
+        string text = File.ReadAllText(path);
+        int last = text.LastIndexOf("\"Test\": \"Yes\"", text.IndexOf("\"Kind\"", StringComparison.Ordinal), StringComparison.Ordinal);
+        File.WriteAllText(path, text.Remove(last, 13).Insert(last, "\"Test\": \"No\""));
+        Assert.Equal(5, RuleGraph.AllConditions(Assert.Single(Store.Load(out _))).Count);
+    }
+
+    [Fact]
+    public void Rules_of_the_first_format_are_read_and_arranged_again()
+    {
+        File.WriteAllText(Path.Combine(_folder, RuleStore.FileName), """
+            { "Format": "AnWa-IMAP-Archiver rules", "Version": 1, "Rules": [{ "Id": "a", "Name": "Alt", "IsEnabled": true, "X": 24, "Y": 24, "Steps": [
+              { "Type": "Branch", "Id": "b", "X": 274, "Y": 24, "Condition": { "Mode": "Any", "Items": [
+                { "Type": "Check", "Property": "Flagged", "Test": "Yes" }, { "Type": "Check", "Property": "Unread", "Test": "Yes" }] },
+                "Then": [{ "Type": "Action", "Id": "c", "Kind": "Keep", "X": 524, "Y": 24 }] }] }] }
+            """);
+
+        Rule rule = Assert.Single(Store.Load(out string? problem));
+
+        Assert.Null(problem);
+        Assert.True(rule.IsEnabled);
+        Assert.Empty(RuleValidation.Check(rule));
+        Assert.Equal("markiert oder ungelesen", RuleText.Describe(((RuleBranch)rule.Steps[0]).Condition.Items[0]));
+        Assert.All(RuleGraph.AllNodes(rule), n => Assert.Null(n.X));
     }
 
     [Fact]
@@ -347,7 +534,7 @@ public sealed class RuleStoreTests : IDisposable
     public void A_file_of_a_newer_version_is_refused()
     {
         string file = Path.Combine(_folder, "neu.json");
-        File.WriteAllText(file, """{ "Format": "AnWa-IMAP-Archiver rules", "Version": 2, "Rules": [] }""");
+        File.WriteAllText(file, """{ "Format": "AnWa-IMAP-Archiver rules", "Version": 3, "Rules": [] }""");
         Assert.Contains("neueren Version", Assert.Throws<RuleException>(() => RuleStore.Import(file)).Message, StringComparison.Ordinal);
     }
 }

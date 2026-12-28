@@ -6,20 +6,35 @@ public enum RulePort
     Next,
     Yes,
     No,
+
+    /// <summary>The result of a condition. It can go to several blocks.</summary>
+    Result,
 }
 
 /// <summary>A connection in the graph; <c>From</c> is null for the source block.</summary>
 public sealed record RuleLink(RuleStep? From, RulePort Port, RuleStep To);
 
+/// <summary>The result of a condition goes to a branch or a group.</summary>
+public sealed record ConditionLink(RuleCondition From, RuleNode To);
+
+/// <summary>Size of a block in the graph.</summary>
+public readonly record struct BlockSize(double Width, double Height);
+
 /// <summary>
-/// The steps of a rule as connected blocks. Every block has one input and every output one connection, so that a graph
-/// and the nested steps of the form are always the same rule.
+/// The steps of a rule as connected blocks. Every step has one input and every output one connection, so that a graph
+/// and the nested steps of the form are always the same rule. Conditions and groups are blocks of their own.
 /// </summary>
-public static class RuleGraph
+public static partial class RuleGraph
 {
-    public const double ColumnWidth = 250;
-    public const double RowHeight = 130;
     public const double Start = 24;
+    private const double ColumnGap = 50;
+    private const double RowGap = 24;
+
+    /// <summary>Size of a step with little text.</summary>
+    public static BlockSize DefaultSize { get; } = new(220, 88);
+
+    /// <summary>Size of a block with little text; null is the source.</summary>
+    public static BlockSize SizeFor(RuleNode? node) => node switch { RuleGroup => new(130, 64), RuleCheck => new(220, 64), _ => DefaultSize };
 
     /// <summary>All steps of a list, with those of its branches.</summary>
     public static IEnumerable<RuleStep> StepsOf(IEnumerable<RuleStep> steps)
@@ -59,8 +74,9 @@ public static class RuleGraph
     }
 
     /// <summary>The outputs of a block. An action that gives the mail its place has none.</summary>
-    public static IReadOnlyList<RulePort> PortsOf(RuleStep? step) => step switch
+    public static IReadOnlyList<RulePort> PortsOf(RuleNode? node) => node switch
     {
+        RuleCondition => [RulePort.Result],
         RuleBranch => [RulePort.Yes, RulePort.No],
         RuleAction { IsPlacement: true } => [],
         _ => [RulePort.Next],
@@ -170,56 +186,6 @@ public static class RuleGraph
 
         rule.Loose.RemoveAll(c => c.Steps.Count == 0);
     }
-
-    /// <summary>Gives a place to every block that has none, or to all of them.</summary>
-    public static void Arrange(Rule rule, bool all)
-    {
-        ArgumentNullException.ThrowIfNull(rule);
-        if (all)
-        {
-            rule.X = rule.Y = null;
-            foreach (RuleStep step in AllSteps(rule))
-            {
-                step.X = step.Y = null;
-            }
-        }
-
-        rule.X ??= Start;
-        rule.Y ??= Start;
-        Place(rule, rule.Steps, rule.X.Value, rule.Y.Value);
-        foreach (RuleChain chain in rule.Loose)
-        {
-            double below = AllSteps(rule).Where(s => s.Y is not null).Select(s => s.Y!.Value).Append(rule.Y.Value).Max() + RowHeight;
-            Place(rule, chain.Steps, Start - ColumnWidth, below);
-        }
-    }
-
-    private static void Place(Rule rule, List<RuleStep> steps, double x, double y)
-    {
-        foreach (RuleStep step in steps)
-        {
-            if (step.X is null || step.Y is null)
-            {
-                x += ColumnWidth;
-                while (IsTaken(rule, x, y))
-                {
-                    y += RowHeight;
-                }
-
-                (step.X, step.Y) = (x, y);
-            }
-
-            (x, y) = (step.X.Value, step.Y.Value);
-            if (step is RuleBranch branch)
-            {
-                Place(rule, branch.Then, x, y);
-                Place(rule, branch.Else, x, y + RowHeight);
-            }
-        }
-    }
-
-    private static bool IsTaken(Rule rule, double x, double y) =>
-        AllSteps(rule).Any(s => s.X is { } left && s.Y is { } top && Math.Abs(left - x) < ColumnWidth - 40 && Math.Abs(top - y) < RowHeight - 10);
 
     private static void Follow(RuleStep? from, RulePort port, List<RuleStep> steps, List<RuleLink> links, bool isLoose = false)
     {

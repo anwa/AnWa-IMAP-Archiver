@@ -37,6 +37,9 @@ public sealed record RuleVisit(string StepId, bool? Result);
 /// <summary>The way of a mail through one rule. When a condition is unknown, the way ends there and <c>IsUnclear</c> is set.</summary>
 public sealed record RuleWalk(Rule Rule, IReadOnlyList<RuleAction> Actions, IReadOnlyList<RuleVisit> Visits, bool IsUnclear)
 {
+    /// <summary>The results of the conditions that were tested, by their IDs.</summary>
+    public IReadOnlyDictionary<string, bool?> Results { get; init; } = new Dictionary<string, bool?>();
+
     public RuleAction? Placement => Actions.Count > 0 && Actions[^1].IsPlacement ? Actions[^1] : null;
 }
 
@@ -46,6 +49,9 @@ public sealed record RuleWalk(Rule Rule, IReadOnlyList<RuleAction> Actions, IRea
 /// </summary>
 public sealed record RuleDecision(Rule? Rule, IReadOnlyList<RuleAction> Actions, IReadOnlyList<Rule> Others, bool IsUnclear)
 {
+    /// <summary>The results of the conditions on the way through <see cref="Rule"/>, by their IDs.</summary>
+    public IReadOnlyDictionary<string, bool?> Results { get; init; } = new Dictionary<string, bool?>();
+
     /// <summary>The way of the mail through <c>Rule</c>.</summary>
     public IReadOnlyList<RuleVisit> Visits { get; init; } = [];
 }
@@ -63,6 +69,7 @@ public static class RuleEvaluator
         var others = new List<Rule>();
         Rule? acting = null;
         IReadOnlyList<RuleVisit> visits = [];
+        IReadOnlyDictionary<string, bool?> results = new Dictionary<string, bool?>();
         bool placed = false;
         foreach (Rule rule in rules)
         {
@@ -80,19 +87,19 @@ public static class RuleEvaluator
             if (walk.IsUnclear)
             {
                 // A later rule must not take a mail that may belong to this one.
-                return new RuleDecision(rule, [], [], true) { Visits = walk.Visits };
+                return new RuleDecision(rule, [], [], true) { Visits = walk.Visits, Results = walk.Results };
             }
 
             if (walk.Actions.Count > 0)
             {
                 acting = rule;
-                visits = walk.Visits;
+                (visits, results) = (walk.Visits, walk.Results);
                 actions.AddRange(walk.Actions);
                 placed = walk.Placement is not null;
             }
         }
 
-        return new RuleDecision(acting, actions, others, false) { Visits = visits };
+        return new RuleDecision(acting, actions, others, false) { Visits = visits, Results = results };
     }
 
     public static RuleWalk Walk(Rule rule, MailFacts mail, DateTimeOffset now)
@@ -101,6 +108,7 @@ public static class RuleEvaluator
         ArgumentNullException.ThrowIfNull(mail);
         var actions = new List<RuleAction>();
         var visits = new List<RuleVisit>();
+        var results = new Dictionary<string, bool?>();
         List<RuleStep>? steps = rule.Steps;
         while (steps is not null)
         {
@@ -118,11 +126,11 @@ public static class RuleEvaluator
                 }
                 else if (step is RuleBranch branch)
                 {
-                    bool? result = Test(branch.Condition, mail, now);
+                    bool? result = Test(branch.Condition, mail, now, results);
                     visits.Add(new RuleVisit(step.Id, result));
                     if (result is null)
                     {
-                        return new RuleWalk(rule, [], visits, true);
+                        return new RuleWalk(rule, [], visits, true) { Results = results };
                     }
 
                     next = result.Value ? branch.Then : branch.Else;
@@ -133,23 +141,33 @@ public static class RuleEvaluator
             steps = next;
         }
 
-        return new RuleWalk(rule, actions, visits, false);
+        return new RuleWalk(rule, actions, visits, false) { Results = results };
     }
 
     /// <summary>True, false, or null when something unknown decides.</summary>
-    public static bool? Test(RuleCondition condition, MailFacts mail, DateTimeOffset now)
+    public static bool? Test(RuleCondition condition, MailFacts mail, DateTimeOffset now) => Test(condition, mail, now, []);
+
+    private static bool? Test(RuleCondition condition, MailFacts mail, DateTimeOffset now, Dictionary<string, bool?> results)
     {
+        ArgumentNullException.ThrowIfNull(condition);
         ArgumentNullException.ThrowIfNull(mail);
+        bool? result = TestOne(condition, mail, now, results);
+        results[condition.Id] = result;
+        return result;
+    }
+
+    private static bool? TestOne(RuleCondition condition, MailFacts mail, DateTimeOffset now, Dictionary<string, bool?> results)
+    {
         switch (condition)
         {
             case RuleGroup { Items.Count: 0 }:
                 // An unfinished condition never applies, also not as "none of these".
                 return null;
             case RuleGroup { Mode: RuleGroupMode.All } all:
-                bool?[] each = [.. all.Items.Select(i => Test(i, mail, now))];
+                bool?[] each = [.. all.Items.Select(i => Test(i, mail, now, results))];
                 return each.Contains(false) ? false : each.Contains(null) ? null : true;
             case RuleGroup group:
-                bool?[] some = [.. group.Items.Select(i => Test(i, mail, now))];
+                bool?[] some = [.. group.Items.Select(i => Test(i, mail, now, results))];
                 bool? any = some.Contains(true) ? true : some.Contains(null) ? null : false;
                 return group.Mode == RuleGroupMode.None ? !any : any;
             case RuleCheck check:
