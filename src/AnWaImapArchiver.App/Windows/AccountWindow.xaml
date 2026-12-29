@@ -4,6 +4,8 @@
                  xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                  xmlns:aw="https://anwa-soft.de/design/wpf"
                  xmlns:vm="clr-namespace:AnWaImapArchiver.ViewModels"
+                 xmlns:help="clr-namespace:AnWaImapArchiver.Help"
+                 help:HelpContext.Topic="konten-einrichten"
                  Style="{StaticResource AppWindow}"
                  Width="860"
                  Height="640"

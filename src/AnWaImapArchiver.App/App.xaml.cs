@@ -12,6 +12,7 @@ using AnWaImapArchiver.Core.Mail;
 using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
 using AnWaImapArchiver.Core.Thunderbird;
+using AnWaImapArchiver.Help;
 using AnWaImapArchiver.Services;
 using AnWaImapArchiver.ViewModels;
 using AnWaImapArchiver.Windows;
@@ -109,6 +110,7 @@ public partial class App : Application
 
         _host.Services.GetRequiredService<ILogger<App>>().LogInformation("AnWa-IMAP-Archiver started. Version {Version}", AppVersion.Current);
 
+        HelpContext.Register();
         MainWindow = _host.Services.GetRequiredService<MainWindow>();
         // The window brings itself to the front once, also when another process (for example the setup) started it.
         MainWindow.Topmost = true;

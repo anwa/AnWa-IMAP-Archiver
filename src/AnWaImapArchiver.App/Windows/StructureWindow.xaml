@@ -4,6 +4,8 @@
                  xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                  xmlns:aw="https://anwa-soft.de/design/wpf"
                  xmlns:windows="clr-namespace:AnWaImapArchiver.Windows"
+                 xmlns:help="clr-namespace:AnWaImapArchiver.Help"
+                 help:HelpContext.Topic="ordnerstruktur-planen"
                  Style="{StaticResource AppWindow}"
                  Title="Ordnerstruktur"
                  Width="1080"

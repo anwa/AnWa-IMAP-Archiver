@@ -10,6 +10,8 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
+        xmlns:help="clr-namespace:AnWaImapArchiver.Help"
+        help:HelpContext.Topic="daten-des-programms"
         Style="{StaticResource AppWindow}">
     <DockPanel>
 

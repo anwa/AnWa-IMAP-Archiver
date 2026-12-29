@@ -2,6 +2,12 @@
 
 All user-visible changes of AnWa-IMAP-Archiver.
 
+## v0.16.0 (2026-12-29)
+
+- New: the manual in the program, with pictures, a full-text search and the way back after a link. It replaces the short guide.
+- New: F1 opens the topic that fits the field, tab or window, also in dialogs, and every window has a help button in the title bar.
+- New: the manual in German and English in `docs/manual`.
+
 ## v0.15.0 (2026-12-28)
 
 - New: rules and filters can test a period of dates, a range for size and age, and whether a mail is archived.

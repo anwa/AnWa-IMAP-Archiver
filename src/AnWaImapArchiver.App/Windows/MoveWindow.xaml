@@ -4,6 +4,8 @@
                  xmlns:aw="https://anwa-soft.de/design/wpf"
                  xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                  xmlns:windows="clr-namespace:AnWaImapArchiver.Windows"
+                 xmlns:help="clr-namespace:AnWaImapArchiver.Help"
+                 help:HelpContext.Topic="mails-und-ordner-verschieben"
                  Style="{StaticResource AppDialog}"
                  Title="Auf dem Server verschieben"
                  Width="600"
