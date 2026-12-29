@@ -1,6 +1,10 @@
 # AnWa-IMAP-Archiver
 
+**English** | [Deutsch](README.de.md)
+
 Windows desktop tool that shows the mailboxes of any number of IMAP accounts and moves or copies their mails into a local, searchable archive. The user interface is German.
+
+The [manual](docs/manual/manual.en.md) explains all functions step by step and names what is deleted when.
 
 ## Features
 

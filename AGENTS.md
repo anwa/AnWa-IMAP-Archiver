@@ -19,11 +19,13 @@ AnWa-IMAP-Archiver is a Windows desktop tool that shows the mailboxes of any num
 
 - The milestones are tracked in `docs/IMPLEMENTATION_PLAN.md`. Read it before starting work.
 - Implement one milestone at a time on its branch. Merge into `main` only when the user confirms the milestone is complete; that merge increases the minor version and is tagged.
-- Keep `README.md`, `CHANGELOG.md` and the milestone checkboxes in `docs/IMPLEMENTATION_PLAN.md` current with every behavior change.
+- A change of the user interface or of a deletion that the manual describes or shows also changes the manual in both languages. A test compares the names in bold with the application. Its pictures show made-up mails only, no version number and no path of the user.
+- Keep `README.md`, `README.de.md`, `CHANGELOG.md` and the milestone checkboxes in `docs/IMPLEMENTATION_PLAN.md` current with every behavior change.
 
 ## Language
 
 - The user interface is German only, as in AnWa-E-Planer: GUI texts and messages are written in German directly in the XAML and code, with real umlauts. There is no translation layer. Numbers and dates use the culture de-DE.
+- The manual exists in German and English (`docs/manual/manual.de.md`, `manual.en.md`), and `README.md` has the German version `README.de.md`. A change to one version is made in both.
 - All other repository content is English, including identifiers, comments, log messages, data property names, `README.md` and `CHANGELOG.md`.
 
 ## Stack
