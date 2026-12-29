@@ -19,7 +19,7 @@ AnWa-IMAP-Archiver is a Windows desktop tool that shows the mailboxes of any num
 
 - The milestones are tracked in `docs/IMPLEMENTATION_PLAN.md`. Read it before starting work.
 - Implement one milestone at a time on its branch. Merge into `main` only when the user confirms the milestone is complete; that merge increases the minor version and is tagged.
-- A change of the user interface or of a deletion that the manual describes or shows also changes the manual in both languages. A test compares the names in bold with the application. Its pictures show made-up mails only, no version number and no path of the user.
+- The manual and the help follow "Manual and Help" in `../AGENTS.md`. `HelpBook` reads `docs/manual/manual.de.md`, which is embedded in Core; `HelpContext.Topic` gives a window or a part of it its topic, the anchor of a heading. A window with a topic gets the help button by itself. Pictures of the manual show made-up mails only.
 - Keep `README.md`, `README.de.md`, `CHANGELOG.md` and the milestone checkboxes in `docs/IMPLEMENTATION_PLAN.md` current with every behavior change.
 
 ## Language
