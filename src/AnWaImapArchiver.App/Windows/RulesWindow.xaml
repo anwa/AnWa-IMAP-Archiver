@@ -5,6 +5,8 @@
                  xmlns:aw="https://anwa-soft.de/design/wpf"
                  xmlns:controls="clr-namespace:AnWaImapArchiver.Controls"
                  xmlns:vm="clr-namespace:AnWaImapArchiver.ViewModels"
+                 xmlns:help="clr-namespace:AnWaImapArchiver.Help"
+                 help:HelpContext.Topic="mails-mit-regeln-sortieren"
                  Style="{StaticResource AppWindow}"
                  Title="Regeln"
                  Width="1320"
@@ -84,7 +86,7 @@
 
             <DockPanel Grid.Column="2">
                 <TabControl x:Name="Tabs" SelectionChanged="OnTabChanged">
-                    <TabItem x:Name="FormTab" Header="Formular">
+                    <TabItem x:Name="FormTab" help:HelpContext.Topic="bedingungen" Header="Formular">
                         <DockPanel Margin="0,12,0,0">
                             <TextBox x:Name="NameBox" DockPanel.Dock="Top" Width="420" HorizontalAlignment="Left" materialDesign:HintAssist.Hint="Name der Regel"
                                      Style="{StaticResource MaterialDesignFloatingHintTextBox}" AutomationProperties.Name="Name der Regel" TextChanged="OnNameChanged" />
@@ -92,13 +94,13 @@
                             <controls:RuleFormView x:Name="FormView" Margin="0,8,0,0" />
                         </DockPanel>
                     </TabItem>
-                    <TabItem x:Name="GraphTab" Header="Grafisch">
+                    <TabItem x:Name="GraphTab" help:HelpContext.Topic="der-grafische-editor" Header="Grafisch">
                         <DockPanel Margin="0,12,0,0">
                             <TextBlock x:Name="GraphProblemText" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.StatusText}" aw:StatusAssist.Kind="Warning" />
                             <controls:RuleGraphView x:Name="GraphView" ExpandedChanged="OnGraphExpanded" />
                         </DockPanel>
                     </TabItem>
-                    <TabItem x:Name="CodeTab" Header="Code">
+                    <TabItem x:Name="CodeTab" help:HelpContext.Topic="code-und-dateien" Header="Code">
                         <DockPanel Margin="0,12,0,0">
                             <TextBlock x:Name="CodeProblemText" DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Style="{StaticResource AnWaSoft.StatusText}" aw:StatusAssist.Kind="Warning" />
                             <controls:RuleCodeView x:Name="CodeView" />

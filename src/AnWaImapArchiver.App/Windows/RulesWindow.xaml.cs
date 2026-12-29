@@ -13,6 +13,7 @@ using AnWaImapArchiver.Core.Archive;
 using AnWaImapArchiver.Core.Mail;
 using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
+using AnWaImapArchiver.Help;
 using AnWaImapArchiver.ViewModels;
 
 using AnWaSoft.Design.Wpf.Controls;
@@ -107,6 +108,7 @@ public partial class RulesWindow : ChromeWindow
     private void NameFilters()
     {
         Title = "Filter";
+        HelpContext.SetTopic(this, "erweiterter-filter");
         AddButton.Content = "Neuer Filter";
         TemplateButton.Visibility = ApplyButton.Visibility = Visibility.Visible;
         TemplateButton.IsEnabled = _templates.Count > 0;

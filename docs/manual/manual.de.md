@@ -49,8 +49,15 @@ Das Fenster zeigt von links nach rechts Konten, Ordner, Mails und die gewählte 
 | Regeln | Sortiert Mails auf dem Server und im Archiv |
 | Thunderbird aufräumen | Entfernt gelöschte Mails und graue Ordner aus Thunderbird |
 | Design | Wechselt zwischen hell, dunkel und der Einstellung von Windows |
-| Anleitung | Öffnet die Hilfe, auch mit F1 |
+| Handbuch | Öffnet dieses Handbuch, auch mit F1 |
 | Info | Zeigt Version und Speicherorte |
+
+### Hilfe im Programm
+
+F1 oder das Fragezeichen in der Titelleiste öffnet dieses Handbuch an der Stelle, die zum gerade benutzten Bereich passt. Das geht in jedem Fenster, auch während ein Dialog offen ist.
+
+- **Handbuch durchsuchen** findet Themen, die alle eingegebenen Wörter enthalten, und hebt die Wörter im Text hervor. Strg+F springt in das Suchfeld.
+- **Zurück** (Pfeil in der Titelleiste oder Alt+Pfeil links) führt nach einem Link zum vorherigen Thema.
 
 ## Konten einrichten
 
@@ -75,7 +82,7 @@ Ein Postfach erkennt das Programm an Benutzername und Server. Änderst du eines 
 Lesen ändert nichts auf dem Server, auch nicht den Gelesen-Status. Unter jedem Konto stehen die Zahl der Ordner und Mails und die Größe des Postfachs, bei **Alle Konten** die Summe. Alle Größen enthalten die Anhänge. Das Programm liest die Zahlen beim Start im Hintergrund.
 
 - **Sortieren:** Ein Klick auf eine Spaltenüberschrift sortiert die Mails. **Größte zuerst** sortiert die Ordner nach Größe.
-- **Ordner filtern:** Zeigt nur Ordner, deren Name alle eingegebenen Wörter enthält. Der Filter bleibt auch nach einem Neustart.
+- **Ordner filtern:** Zeigt nur Ordner, deren Name alle eingegebenen Wörter enthält. Der Filter bleibt auch nach einem Neustart; das Kreuz im Feld hebt ihn auf. Was in ausgeblendeten Ordnern ausgewählt ist, bleibt ausgewählt.
 - **Suche im Archiv:** Das Suchfeld durchsucht Betreff, Absender, Empfänger, Text und die Namen der Anhänge.
 - **Suche auf dem Server:** Das Suchfeld filtert sofort nach Betreff, Absender und Empfänger. Den Text der Mails durchsucht der Server erst mit **Volltext** oder der Eingabetaste.
 - **Einfache Filter:** Größe, Zeitraum und **Mit Anhang**, auf dem Server auch **Ungelesen** und **Nicht archiviert**.
@@ -84,7 +91,7 @@ Lesen ändert nichts auf dem Server, auch nicht den Gelesen-Status. Unter jedem 
 
 Der Schalter **Erweiterter Filter** über der Mailliste ersetzt die einfachen Filter. Es wirkt immer nur der Filter, der gerade zu sehen ist, dazu das Suchfeld.
 
-**Bearbeiten…** öffnet eigene Filter mit verknüpften Bedingungen. Der Editor ist derselbe wie bei den [Regeln](#mails-mit-regeln-sortieren), die Aktion heißt hier **Anzeigen**. Unter **Filter oder Regel** wählst du einen gespeicherten Filter oder eine Regel. Eine Regel zeigt hier nur die Mails, für die sie etwas vorsieht; sie wird nicht ausgeführt.
+**Bearbeiten…** öffnet eigene Filter mit verknüpften Bedingungen. Der Editor ist derselbe wie bei den [Regeln](#mails-mit-regeln-sortieren), die Aktion heißt hier **Anzeigen**. Unter **Filter oder Regel** wählst du einen gespeicherten Filter oder eine Regel. Eine Regel zeigt hier nur die Mails, für die sie etwas vorsieht; sie wird nicht ausgeführt, und ihr Konto und Ordner spielen keine Rolle. **Aus Regel…** im Editor macht daraus einen eigenen Filter. Filter haben eigene Dateien zum Exportieren und Importieren.
 
 Fragt ein Filter nach dem Text oder einer Kopfzeile, lädt das Programm dafür Mails vom Server. Das kann bei großen Ordnern dauern. Mails, über die sich nichts Sicheres sagen lässt, bleiben ausgeblendet; ihre Zahl steht über der Liste.
 
@@ -96,7 +103,7 @@ Eine archivierte Mail öffnet **Im Mailprogramm öffnen** oder ein Doppelklick i
 
 ## Mails archivieren
 
-1. Hake Ordner oder einzelne Mails an. Mehrere Zeilen markierst du mit Strg oder Umschalt. Ein Rechtsklick öffnet dann ein Menü mit **Auswählen**, bei Ordnern auch **Mit Unterordnern auswählen**.
+1. Hake Ordner oder einzelne Mails an. Mehrere Zeilen markierst du mit Strg oder Umschalt. Ein Rechtsklick öffnet dann ein Menü mit **Auswählen**, bei Ordnern auch **Mit Unterordnern auswählen**. Bei Mails geht auch die Leertaste.
 2. Wähle **Archivieren…**. Alle Mails eines Kontos nimmt links **Konto archivieren**, die aller Konten **Alle archivieren**.
 3. Prüfe die Haken und starte.
 
@@ -151,7 +158,7 @@ Im Archiv löscht der Befehl die Datei. Liegt die Mail noch auf dem Server, komm
 ![Dialog zum Verschieben in ein anderes Konto](images/move.png)
 
 1. Wähle Mails oder Ordner aus, dann **Verschieben…**.
-2. Wähle Zielkonto und Zielordner. Einen neuen Unterordner kannst du gleich benennen.
+2. Wähle Zielkonto und Zielordner. Einen neuen Unterordner kannst du gleich benennen. Beim nächsten Mal ist das letzte Ziel noch eingestellt.
 3. Sind ganze Ordner ausgewählt, entscheidet **Ganze Ordner als Unterordner verschieben**, ob der Ordner selbst umzieht oder nur seine Mails.
 
 **Auf dem Server:**
@@ -173,7 +180,7 @@ In der **Ordnerstruktur** legst du fest, welche Ordner es geben soll und was hin
 2. Wähle bei **Abgleichen mit** ein Konto auf dem Server oder im Archiv. Jeder Ordner zeigt dann, ob er vorhanden ist oder fehlt.
 3. Entferne die Haken bei Ordnern, die dieses Konto nicht braucht, und wähle **Fehlende anlegen…**.
 
-Der Abgleich ändert keine vorhandenen Ordner und Mails. Umbenennen und **Entfernen** gelten nur für die Struktur, nicht für die Konten. Mit **Exportieren…** und **Importieren…** sicherst und lädst du eine Struktur; ein Import ersetzt die jetzige nach einer Rückfrage.
+Der Abgleich ändert keine vorhandenen Ordner und Mails. Groß- und Kleinschreibung spielt keine Rolle, damit keine doppelten Ordner entstehen. Leere Ordner im Archiv werden nur angezeigt, wenn sie zur Struktur gehören. Umbenennen und **Entfernen** gelten nur für die Struktur, nicht für die Konten. Mit **Exportieren…** und **Importieren…** sicherst und lädst du eine Struktur; ein Import ersetzt die jetzige nach einer Rückfrage.
 
 Die Zahl neben einem Ordner zeigt, wie viele Regeln ihn verwenden. Ein Klick darauf listet sie auf und öffnet sie. Benennst du den Ordner um, passen sich die Regeln an.
 
@@ -221,7 +228,8 @@ Durchgezogene Linien sind der Weg der Mail, gestrichelte die Ergebnisse der Bedi
 - **Verbinden:** Ziehe vom Punkt am rechten Rand eines Bausteins auf den nächsten.
 - **Einfügen:** Klicke vorher auf eine Linie, einen Anschluss oder einen Baustein. Dort kommt der neue Baustein hin. Die Zeile über der Grafik nennt die Stelle.
 - **Verknüpfen:** Ergebnisse gehen direkt oder über **UND**, **ODER** und **NICHT** in das **Wenn**.
-- **Mehrere Bausteine:** Ziehe einen Rahmen oder klicke mit Strg. Entf löscht die Auswahl.
+- **Mehrere Bausteine:** Ziehe einen Rahmen oder klicke mit Strg. Entf löscht die Auswahl, die Pfeiltasten verschieben sie.
+- **Größe:** Ziehe an der Ecke unten rechts. Ein Doppelklick darauf passt den Baustein dem Text an.
 - **Ansicht:** Das Mausrad zoomt, die rechte Maustaste verschiebt den Ausschnitt.
 
 ### Code und Dateien

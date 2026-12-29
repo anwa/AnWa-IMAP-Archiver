@@ -12,6 +12,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The help window shows the German manual. Without WithCulture, ".de." would move it into a satellite assembly. -->
+    <EmbeddedResource Include="..\..\docs\manual\manual.de.md" LogicalName="manual/manual.de.md" WithCulture="false" />
+    <EmbeddedResource Include="..\..\docs\manual\images\*.png" LogicalName="manual/images/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="AnWaImapArchiver.Core.Tests" />
   </ItemGroup>
 </Project>

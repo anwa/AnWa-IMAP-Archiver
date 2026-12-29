@@ -28,7 +28,7 @@ Das [Handbuch](docs/manual/manual.de.md) erklärt alle Funktionen Schritt für S
 - **Mailansicht** mit HTML-Mails und ihren Bildern. Skripte laufen nie, und Bilder aus dem Internet werden nur auf Wunsch geladen. Dokumente und Bilder lassen sich öffnen, alle Anhänge speichern. Die Ansicht braucht Microsoft Edge WebView2, das zu Windows 11 gehört; ohne WebView2 erscheinen Mails als Text.
 - **Prüfung des Archivs**: vergleicht jede Datei mit ihrer SHA-256-Prüfsumme. Fehlende oder veränderte Mails lädt der nächste Lauf neu, wenn der Server sie noch hat.
 - **Thunderbird aufräumen** entfernt, was Thunderbird nach dem Archivieren noch zeigt: Es meldet Ordner ab, die es auf dem Server nicht mehr gibt, und lässt Thunderbird ein Konto neu laden.
-- **Anleitung** im Programm (F1).
+- **Handbuch** im Programm: F1 öffnet das Thema, das zum Fenster passt, mit Volltextsuche.
 - **Server aufräumen** löscht alte archivierte Mails auf dem Server, nur nach Vorschau und Rückfrage.
 
 ## Installation

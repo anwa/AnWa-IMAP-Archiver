@@ -28,7 +28,7 @@ The [manual](docs/manual/manual.en.md) explains all functions step by step and n
 - **Mail view** with HTML mails and their pictures. Scripts never run, and pictures from the internet are loaded only on request. Documents and pictures can be opened, all attachments can be saved. The view needs the Microsoft Edge WebView2 runtime, which is part of Windows 11; without it mails are shown as text.
 - **Archive check** compares every file with its SHA-256 checksum. The next run loads missing or changed mails again when the server still has them.
 - **Thunderbird clean-up** removes what Thunderbird still shows after archiving: it unsubscribes folders that no longer exist on the server and lets Thunderbird load an account again.
-- **Guide** in the application (F1).
+- **Manual** in the application: F1 opens the topic that fits the window, with a full-text search.
 - **Server clean-up** deletes old archived mails on the server, only after a preview and a confirmation.
 
 ## Installation

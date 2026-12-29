@@ -49,8 +49,15 @@ From left to right, the window shows accounts, folders, mails and the selected m
 | Regeln (rules) | Sorts mails on the server and in the archive |
 | Thunderbird aufräumen (Thunderbird clean-up) | Removes deleted mails and grey folders from Thunderbird |
 | Design (theme) | Changes between light, dark and the setting of Windows |
-| Anleitung (guide) | Opens the help, also with F1 |
+| Handbuch (manual) | Opens the German version of this manual, also with F1 |
 | Info (about) | Shows the version and where data is stored |
+
+### Help in the program
+
+F1 or the question mark in the title bar opens the German manual at the place that fits the part of the window you are using. This works in every window, also while a dialog is open.
+
+- **Handbuch durchsuchen** (search the manual) finds topics that contain all entered words and marks the words in the text. Ctrl+F goes to the search box.
+- **Zurück** (back, the arrow in the title bar or Alt+Left) returns to the previous topic after a link.
 
 ## Setting up accounts
 
@@ -75,7 +82,7 @@ The program identifies a mailbox by user name and server. When you change one of
 Reading changes nothing on the server, not even the read state. Below each account you see the number of folders and mails and the size of the mailbox, and their sum at **Alle Konten** (all accounts). All sizes include attachments. The program reads the numbers in the background at start.
 
 - **Sorting:** a click on a column header sorts the mails. **Größte zuerst** (largest first) sorts the folders by size.
-- **Ordner filtern** (filter folders): shows only folders whose name contains all entered words. The filter also stays after a restart.
+- **Ordner filtern** (filter folders): shows only folders whose name contains all entered words. The filter also stays after a restart; the cross in the box clears it. What is selected in hidden folders stays selected.
 - **Search in the archive:** the search box covers subject, sender, recipients, text and the names of attachments.
 - **Search on the server:** the search box filters by subject, sender and recipients at once. The server searches the text of the mails only after **Volltext** (full text) or the Enter key.
 - **Simple filters:** size, period and **Mit Anhang** (with attachment), on the server also **Ungelesen** (unread) and **Nicht archiviert** (not archived).
@@ -84,7 +91,7 @@ Reading changes nothing on the server, not even the read state. Below each accou
 
 The switch **Erweiterter Filter** (advanced filter) above the list of mails replaces the simple filters. Only the filter that is shown has an effect, together with the search box.
 
-**Bearbeiten…** (edit) opens filters of your own with combined conditions. The editor is the same as for [rules](#sorting-mails-with-rules); the action is called **Anzeigen** (show) here. At **Filter oder Regel** (filter or rule) you choose a saved filter or a rule. A rule shows only the mails here for which it has an action; it is not carried out.
+**Bearbeiten…** (edit) opens filters of your own with combined conditions. The editor is the same as for [rules](#sorting-mails-with-rules); the action is called **Anzeigen** (show) here. At **Filter oder Regel** (filter or rule) you choose a saved filter or a rule. A rule shows only the mails here for which it has an action; it is not carried out, and its account and folders do not matter. **Aus Regel…** (from rule) in the editor turns it into a filter of its own. Filters have their own files for export and import.
 
 When a filter asks for the text or a header, the program loads mails from the server for this. That can take a while in large folders. Mails without a clear answer stay hidden; their number is shown above the list.
 
@@ -96,7 +103,7 @@ Scripts in mails never run. The program loads pictures from the internet only af
 
 ## Archiving mails
 
-1. Tick folders or single mails. Highlight several rows with Ctrl or Shift. A right click then opens a menu with **Auswählen** (select), for folders also **Mit Unterordnern auswählen** (select with subfolders).
+1. Tick folders or single mails. Highlight several rows with Ctrl or Shift. A right click then opens a menu with **Auswählen** (select), for folders also **Mit Unterordnern auswählen** (select with subfolders). For mails, the space bar works, too.
 2. Choose **Archivieren…**. On the left, **Konto archivieren** takes all mails of an account and **Alle archivieren** (archive all) those of all accounts.
 3. Check the options and start.
 
@@ -151,7 +158,7 @@ In the archive, the command deletes the file. If the mail is still on the server
 ![Dialog for moving to another account](images/move.png)
 
 1. Select mails or folders, then choose **Verschieben…**.
-2. Choose the target account and the target folder. You can name a new subfolder right away.
+2. Choose the target account and the target folder. You can name a new subfolder right away. The next time, the last target is still set.
 3. When whole folders are selected, **Ganze Ordner als Unterordner verschieben** (move whole folders as subfolders) decides whether the folder itself moves or only its mails.
 
 **On the server:**
@@ -173,7 +180,7 @@ In **Ordnerstruktur** you define which folders there should be and what belongs 
 2. At **Abgleichen mit** (compare with), choose an account on the server or in the archive. Every folder then shows whether it exists or is missing.
 3. Untick folders that this account does not need and choose **Fehlende anlegen…** (create missing ones).
 
-The comparison changes no existing folders and mails. Renaming and **Entfernen** (remove) only apply to the structure, not to the accounts. **Exportieren…** (export) and **Importieren…** (import) save and load a structure; an import replaces the current one after a question.
+The comparison changes no existing folders and mails. Upper and lower case do not matter, so that no folder is created twice. Empty folders in the archive are only shown when they belong to the structure. Renaming and **Entfernen** (remove) only apply to the structure, not to the accounts. **Exportieren…** (export) and **Importieren…** (import) save and load a structure; an import replaces the current one after a question.
 
 The number beside a folder shows how many rules use it. A click on it lists the rules and opens them. When you rename the folder, the rules follow.
 
@@ -221,7 +228,8 @@ Solid lines are the way of the mail, dashed ones the results of the conditions. 
 - **Connecting:** drag from the dot at the right edge of a block to the next one.
 - **Inserting:** first click a line, a connector or a block. The new block goes there. The line above the graph names the place.
 - **Combining:** results go into the **Wenn** (if) directly or through **UND** (and), **ODER** (or) and **NICHT** (not).
-- **Several blocks:** drag a frame or click with Ctrl. Del deletes the selection.
+- **Several blocks:** drag a frame or click with Ctrl. Del deletes the selection, the arrow keys move it.
+- **Size:** drag the corner at the bottom right. A double click on it fits the block to its text.
 - **View:** the mouse wheel zooms, the right mouse button moves the visible part.
 
 ### Code and files

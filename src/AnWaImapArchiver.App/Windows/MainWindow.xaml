@@ -5,6 +5,8 @@
                  xmlns:aw="https://anwa-soft.de/design/wpf"
                  xmlns:vm="clr-namespace:AnWaImapArchiver.ViewModels"
                  xmlns:controls="clr-namespace:AnWaImapArchiver.Controls"
+                 xmlns:help="clr-namespace:AnWaImapArchiver.Help"
+                 help:HelpContext.Topic="erste-schritte"
                  Style="{StaticResource AppWindow}"
                  Title="AnWa-IMAP-Archiver"
                  Width="1600"
@@ -58,8 +60,9 @@
             </Button>
             <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
                     Click="OnHelpClick"
-                    ToolTip="Anleitung (F1)"
-                    AutomationProperties.Name="Anleitung">
+                    Focusable="False"
+                    ToolTip="Handbuch (F1)"
+                    AutomationProperties.Name="Handbuch">
                 <materialDesign:PackIcon Kind="HelpCircleOutline" Width="22" Height="22" />
             </Button>
             <Button Style="{StaticResource AnWaSoft.TitleBarButton}"
@@ -151,7 +154,7 @@
                           ToolTip="Breite ziehen" />
 
             <!-- Accounts -->
-            <DockPanel Grid.Column="0">
+            <DockPanel Grid.Column="0" help:HelpContext.Topic="konten-einrichten">
                 <TextBlock DockPanel.Dock="Top" Text="KONTEN" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
                 <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
                     <DockPanel>
@@ -161,7 +164,7 @@
                                  materialDesign:TextFieldAssist.HasClearButton="True"
                                  Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                            <Button Click="OnArchiveClick"
+                            <Button help:HelpContext.Topic="mails-archivieren" Click="OnArchiveClick"
                                     IsEnabled="{Binding CanArchive}"
                                     ToolTip="Alle Mails ins Archiv verschieben oder kopieren; vorher wird gefragt">
                                 <StackPanel Orientation="Horizontal">
@@ -172,6 +175,7 @@
                             <Button Style="{StaticResource MaterialDesignOutlinedButton}"
                                     Margin="0,8,0,0"
                                     Click="OnCleanUpClick"
+                                    help:HelpContext.Topic="server-aufräumen"
                                     IsEnabled="{Binding CanCleanUp}"
                                     ToolTip="Alte, bereits archivierte Mails des gewählten Kontos nach einer Vorschau vom Server löschen">
                                 <TextBlock Text="Server aufräumen…" />
@@ -229,7 +233,7 @@
             </DockPanel>
 
             <!-- Folders on the server or in the archive -->
-            <DockPanel Grid.Column="2">
+            <DockPanel Grid.Column="2" help:HelpContext.Topic="mails-ansehen-und-finden">
                 <TextBlock DockPanel.Dock="Top" Text="ORDNER" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
                 <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
                     <DockPanel DataContext="{Binding Browser}">
@@ -297,7 +301,7 @@
             </DockPanel>
 
             <!-- Search, filters and mails -->
-            <DockPanel Grid.Column="4">
+            <DockPanel Grid.Column="4" help:HelpContext.Topic="mails-ansehen-und-finden">
                 <TextBlock DockPanel.Dock="Top" Text="MAILS" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
                 <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
                     <DockPanel DataContext="{Binding Browser}">
@@ -326,7 +330,7 @@
                                     ToolTip="Suche und Filter zurücksetzen" AutomationProperties.Name="Filter zurücksetzen">
                                 <materialDesign:PackIcon Kind="FilterOffOutline" Width="18" Height="18" />
                             </Button>
-                            <ToggleButton x:Name="AdvancedSwitch" IsChecked="{Binding UsesAdvancedFilter}" Style="{StaticResource MaterialDesignSwitchToggleButton}" VerticalAlignment="Center"
+                            <ToggleButton x:Name="AdvancedSwitch" help:HelpContext.Topic="erweiterter-filter" IsChecked="{Binding UsesAdvancedFilter}" Style="{StaticResource MaterialDesignSwitchToggleButton}" VerticalAlignment="Center"
                                           AutomationProperties.Name="Erweiterter Filter"
                                           ToolTip="Wechselt zwischen den einfachen und dem erweiterten Filter. Nur der angezeigte wirkt." />
                             <Label Content="Erweiterter Filter" Target="{Binding ElementName=AdvancedSwitch}" VerticalAlignment="Center" Padding="10,0,0,0" MouseLeftButtonUp="OnAdvancedLabelClick" />
@@ -344,7 +348,7 @@
                             <CheckBox Content="Nicht archiviert" IsChecked="{Binding OnlyNotArchived}" VerticalAlignment="Center" Margin="0,8,16,0"
                                       Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}" />
                         </WrapPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,4,0,0" Visibility="{Binding UsesAdvancedFilter, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel DockPanel.Dock="Top" help:HelpContext.Topic="erweiterter-filter" Margin="0,4,0,0" Visibility="{Binding UsesAdvancedFilter, Converter={StaticResource BoolToVisibility}}">
                             <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Content="Bearbeiten…" VerticalAlignment="Center" Margin="12,8,0,0" Click="OnFiltersClick"
                                     ToolTip="Filter mit verknüpften Bedingungen erstellen und ändern, wie bei den Regeln" />
                             <ComboBox ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding ChosenFilter}" MaxDropDownHeight="480"
@@ -367,12 +371,12 @@
                                     <TextBlock Text="{Binding SelectionText}" Style="{StaticResource AnWaSoft.Text.Value}" MinHeight="28" Padding="0,5,0,0" TextWrapping="Wrap" />
                                 </DockPanel>
                                 <WrapPanel IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=aw:ChromeWindow}}">
-                                    <Button Margin="0,0,8,0" Click="OnArchiveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Archivieren…"
+                                    <Button help:HelpContext.Topic="mails-archivieren" Margin="0,0,8,0" Click="OnArchiveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Archivieren…"
                                             Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}"
                                             ToolTip="Ausgewählte Mails ins Archiv verschieben" />
-                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnMoveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Verschieben…"
+                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" help:HelpContext.Topic="mails-und-ordner-verschieben" Margin="0,0,8,0" Click="OnMoveSelectionClick" IsEnabled="{Binding HasSelection}" Content="Verschieben…"
                                             ToolTip="Ausgewählte Mails und Ordner in einen anderen Ordner oder ein anderes Konto verschieben" />
-                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0" Click="OnDeleteSelectionClick" IsEnabled="{Binding HasSelection}"
+                                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" help:HelpContext.Topic="endgültig-löschen" Margin="0,0,8,0" Click="OnDeleteSelectionClick" IsEnabled="{Binding HasSelection}"
                                             Content="Endgültig löschen…" ToolTip="Ausgewählte Mails nach einer Rückfrage löschen" />
                                 </WrapPanel>
                             </DockPanel>
@@ -472,7 +476,7 @@
             </DockPanel>
 
             <!-- Selected mail -->
-            <DockPanel Grid.Column="6">
+            <DockPanel Grid.Column="6" help:HelpContext.Topic="mails-lesen">
                 <TextBlock DockPanel.Dock="Top" Text="MAIL" Style="{StaticResource AnWaSoft.Text.SectionLabel}" />
                 <materialDesign:Card Style="{StaticResource AnWaSoft.Card}">
                     <controls:MailView x:Name="MailPane" />

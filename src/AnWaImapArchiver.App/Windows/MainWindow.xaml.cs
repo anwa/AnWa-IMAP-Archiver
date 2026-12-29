@@ -10,6 +10,7 @@ using AnWaImapArchiver.Core.Logging;
 using AnWaImapArchiver.Core.Mail;
 using AnWaImapArchiver.Core.Rules;
 using AnWaImapArchiver.Core.Services;
+using AnWaImapArchiver.Help;
 using AnWaImapArchiver.Services;
 using AnWaImapArchiver.ViewModels;
 
@@ -36,7 +37,6 @@ public partial class MainWindow : ChromeWindow
     private readonly FilterStore _filters;
     private readonly IConfiguration _configuration;
     private readonly ILogger<MainWindow> _logger;
-    private HelpWindow? _help;
     private bool _closing;
 
     public MainWindow(MainViewModel model, ISettingsService settings, ILogFilePathProvider logPaths, ThemeService theme, IMailConnector connector,
@@ -566,31 +566,7 @@ public partial class MainWindow : ChromeWindow
         };
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        if (e.Key == Key.F1)
-        {
-            e.Handled = true;
-            ShowHelp();
-        }
-
-        base.OnPreviewKeyDown(e);
-    }
-
-    private void OnHelpClick(object sender, RoutedEventArgs e) => ShowHelp();
-
-    private void ShowHelp()
-    {
-        if (_help is null)
-        {
-            _help = new HelpWindow { Owner = this };
-            _help.Closed += (_, _) => _help = null;
-            _help.Show();
-        }
-
-        _help.Activate();
-    }
+    private void OnHelpClick(object sender, RoutedEventArgs e) => HelpContext.Open(this);
 
     private void OnAboutClick(object sender, RoutedEventArgs e) => new AboutWindow(_settings, _logPaths) { Owner = this }.ShowDialog();
 

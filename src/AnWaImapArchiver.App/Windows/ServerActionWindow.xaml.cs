@@ -1,5 +1,6 @@
 using System.Windows;
 
+using AnWaImapArchiver.Help;
 using AnWaImapArchiver.ViewModels;
 
 using AnWaSoft.Design.Wpf.Controls;
@@ -21,6 +22,7 @@ public partial class ServerActionWindow : ChromeWindow
         ScopeText.Text = scope;
         if (!archive)
         {
+            HelpContext.SetTopic(this, "endgültig-löschen");
             DeleteBox.Visibility = Visibility.Collapsed;
             CancelButton.IsDefault = true;
         }

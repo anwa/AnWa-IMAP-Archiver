@@ -8,10 +8,10 @@ public partial class ManualTests
     /// <summary>Words in bold that are not names in the application.</summary>
     private static readonly string[] s_descriptions =
     [
-        "Das Wichtigste zuerst", "Sortieren", "Suche im Archiv", "Suche auf dem Server", "Einfache Filter", "Auf dem Server", "Im Archiv", "ja", "Einfügen", "Verknüpfen", "Ansicht",
+        "Das Wichtigste zuerst", "Sortieren", "Suche im Archiv", "Suche auf dem Server", "Einfache Filter", "Auf dem Server", "Im Archiv", "ja", "Einfügen", "Verknüpfen", "Größe", "Ansicht",
         "Labels sind Ordner", "Alle Nachrichten", "Verlass dich nicht darauf", "Datensicherung", "Mehrere PCs", "Anmeldung abgelehnt", "Archivordner nicht gefunden",
         "Mail in Thunderbird noch zu sehen", "Weitere Einzelheiten",
-        "The most important thing first", "Sorting", "Search in the archive", "Search on the server", "Simple filters", "On the server", "In the archive", "yes", "Connecting", "Inserting", "Combining", "Several blocks", "View",
+        "The most important thing first", "Sorting", "Search in the archive", "Search on the server", "Simple filters", "On the server", "In the archive", "yes", "Connecting", "Inserting", "Combining", "Several blocks", "Size", "View",
         "Signing in", "Labels are folders", "All Mail", "Deleting", "Do not rely on it", "Empty folders", "Backup", "Several PCs", "Sign-in refused", "Archive folder not found",
         "Mails stayed on the server", "Mail still visible in Thunderbird", "More details",
         // Made of a number and a text in the application.
@@ -52,7 +52,7 @@ public partial class ManualTests
 
     private static string Read(string language) => File.ReadAllText(Path.Combine(Root(), "docs", "manual", $"manual.{language}.md")).ReplaceLineEndings("\n");
 
-    private static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
+    internal static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
     [GeneratedRegex("^#+ (.+)$", RegexOptions.Multiline)]
     private static partial Regex Headings();
