@@ -111,7 +111,14 @@ Goal (user decision, 2026-12-28): the best possible program to filter, sort and 
 - [x] A switch shows either the simple filters or the advanced one, and only that one has an effect
 - [ ] Tested by the user with real accounts
 
-## M16 – Rules and Thunderbird (v0.16.0)
+## M16 – Manual and help (`feature/help-manual`, v0.16.0)
+
+- [x] Manual in German and English with pictures of made-up mails; German version of the README
+- [x] Help window that shows the German manual, with a full-text search, links and the way back
+- [x] F1 and a button in the title bar open the topic that fits, in every window
+- [ ] Tested by the user
+
+## M17 – Rules and Thunderbird (v0.17.0)
 
 - [ ] Export to and import from the message filters of Thunderbird, with a backup, only while Thunderbird is closed, and with a report of what cannot be converted
 
