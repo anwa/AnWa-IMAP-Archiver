@@ -18,6 +18,7 @@
       "voiceName": "Bettina Bayrisch"
     }
   ],
+  "subtitles": "sub",
   "scenes": [
     {
       "title": "Platz im Postfach",
@@ -25,7 +26,8 @@
       "card": true,
       "text": {
         "de": "Dein Postfach ist voll, aber wegwerfen willst du nichts? AnWa-IMAP-Archiver holt deine Mails in ein eigenes Archiv auf deinem Computer.",
-        "by": "Servus! Dei Postfach is voi, aba wegschmeißn mogst nix? AnWa-IMAP-Archiver hoit deine Mails in a eigns Archiv auf deim Computer."
+        "by": "Servus! Dei Postfach is voi, aba wegschmeißn mogst nix? AnWa-IMAP-Archiver hoit deine Mails in a eigns Archiv auf deim Computer.",
+        "sub": "Dein Postfach ist voll, aber wegwerfen willst du nichts? AnWa-IMAP-Archiver holt deine Mails in ein eigenes Archiv auf deinem Computer."
       }
     },
     {
@@ -33,7 +35,8 @@
       "clip": "mail",
       "text": {
         "de": "Links siehst du deine Konten, so viele du willst. Daneben stehen die Ordner, die Mails und die gewählte Mail. Zu jedem Postfach siehst du, wie groß es ist.",
-        "by": "Links siehgst deine Konten, so vui wia'st mogst. Danebn stengan de Ordner, de Mails und de ausgwählte Mail. Bei jedm Postfach siehgst, wia groß's is."
+        "by": "Links siehgst deine Konten, so vui wia'st mogst. Danebn stengan de Ordner, de Mails und de ausgwählte Mail. Bei jedm Postfach siehgst, wia groß's is.",
+        "sub": "Links siehst du deine Konten, so viele du willst. Daneben stehen die Ordner, die Mails und die gewählte Mail. Zu jedem Postfach siehst du, wie groß es ist."
       }
     },
     {
@@ -41,7 +44,8 @@
       "clip": "mail",
       "text": {
         "de": "Beim Ansehen ändert sich auf dem Server nichts. Bilder aus dem Internet werden erst geladen, wenn du es erlaubst.",
-        "by": "Beim Oschaun ändert si auf'm Server nix. Buidl aus'm Internet wern erst gladn, wennst as erlaubst."
+        "by": "Beim Oschaun ändert si auf'm Server nix. Buidl aus'm Internet wern erst gladn, wennst as erlaubst.",
+        "sub": "Beim Ansehen ändert sich auf dem Server nichts. Bilder aus dem Internet werden erst geladen, wenn du es erlaubst."
       }
     },
     {
@@ -49,7 +53,14 @@
       "clip": "archive",
       "text": {
         "de": "Archivieren heißt verschieben. Du wählst Mails oder ganze Ordner aus und entscheidest: Bleibt der Haken bei „Löschen auf Server“, wird dort Platz frei. Ohne ihn wird nur kopiert.",
-        "by": "Archivieren hoaßt verschiebn. Du suachst da Mails oda ganze Ordner aus und entscheidst: Bleibt da Hakn bei „Löschen auf Server“, werd durtn Platz frei. Ohne eam werd grod kopiert."
+        "by": "Archivieren hoaßt verschiebn. Du suachst da Mails oda ganze Ordner aus und entscheidst: Bleibt da Hakn bei „Löschen auf Server“, werd durtn Platz frei. Ohne eam werd grod kopiert.",
+        "sub": "Archivieren heißt verschieben. Du wählst Mails oder ganze Ordner aus und entscheidest: Bleibt der Haken bei „Löschen auf Server“, wird dort Platz frei. Ohne ihn wird nur kopiert."
+      },
+      "zoom": {
+        "x": 320,
+        "y": 200,
+        "factor": 1.8,
+        "at": 0.4
       }
     },
     {
@@ -57,7 +68,8 @@
       "clip": "result",
       "text": {
         "de": "Gelöscht wird erst, wenn die vollständige Kopie geprüft ist, mit allen Anhängen. Stimmt etwas nicht, bleibt die Mail auf dem Server.",
-        "by": "Glöscht werd erst, wenn de vollständige Kopie prüaft is, mit olle Anhäng. Stimmt wos ned, bleibt de Mail auf'm Server."
+        "by": "Glöscht werd erst, wenn de vollständige Kopie prüaft is, mit olle Anhäng. Stimmt wos ned, bleibt de Mail auf'm Server.",
+        "sub": "Gelöscht wird erst, wenn die vollständige Kopie geprüft ist, mit allen Anhängen. Stimmt etwas nicht, bleibt die Mail auf dem Server."
       }
     },
     {
@@ -65,7 +77,8 @@
       "clip": "search",
       "text": {
         "de": "Im Archiv findest du alles wieder. Die Volltextsuche durchsucht Betreff, Absender, Text und sogar die Namen der Anhänge, auch ohne Internet.",
-        "by": "Im Archiv findst ois wieda. De Volltextsuche durchsuacht Betreff, Absender, Text und sogar de Nama vo de Anhäng, aa ohne Internet."
+        "by": "Im Archiv findst ois wieda. De Volltextsuche durchsuacht Betreff, Absender, Text und sogar de Nama vo de Anhäng, aa ohne Internet.",
+        "sub": "Im Archiv findest du alles wieder. Die Volltextsuche durchsucht Betreff, Absender, Text und sogar die Namen der Anhänge, auch ohne Internet."
       }
     },
     {
@@ -73,7 +86,8 @@
       "clip": "filter",
       "text": {
         "de": "Reicht das nicht, nimmst du den erweiterten Filter, zum Beispiel für alle Rechnungen mit Anhang.",
-        "by": "Langt des ned, nimmst an erweiterten Filter, zum Beispui fia olle Rechnungen mit Anhang."
+        "by": "Langt des ned, nimmst an erweiterten Filter, zum Beispui fia olle Rechnungen mit Anhang.",
+        "sub": "Reicht das nicht, nimmst du den erweiterten Filter, zum Beispiel für alle Rechnungen mit Anhang."
       }
     },
     {
@@ -81,7 +95,14 @@
       "clip": "move",
       "text": {
         "de": "Mails und Ordner verschiebst du auch in andere Ordner oder in ein anderes Konto, auf dem Server genauso wie im Archiv.",
-        "by": "Mails und Ordner verschiabst aa in andere Ordner oda in a anders Konto, auf'm Server genauso wia im Archiv."
+        "by": "Mails und Ordner verschiabst aa in andere Ordner oda in a anders Konto, auf'm Server genauso wia im Archiv.",
+        "sub": "Mails und Ordner verschiebst du auch in andere Ordner oder in ein anderes Konto, auf dem Server genauso wie im Archiv."
+      },
+      "zoom": {
+        "x": 187,
+        "y": 117,
+        "factor": 1.35,
+        "at": 0.4
       }
     },
     {
@@ -89,7 +110,8 @@
       "clip": "structure",
       "text": {
         "de": "In der Ordnerstruktur planst du deine Ordner einmal. Das Programm vergleicht sie mit deinen Konten und legt fehlende auf Wunsch an.",
-        "by": "In da Ordnerstruktur planst deine Ordner oamoi. As Programm vergleicht's mit deine Konten und legt fehlende o, wennst mogst."
+        "by": "In da Ordnerstruktur planst deine Ordner oamoi. As Programm vergleicht's mit deine Konten und legt fehlende o, wennst mogst.",
+        "sub": "In der Ordnerstruktur planst du deine Ordner einmal. Das Programm vergleicht sie mit deinen Konten und legt fehlende auf Wunsch an."
       }
     },
     {
@@ -97,7 +119,8 @@
       "clip": "rules",
       "text": {
         "de": "Regeln nehmen dir das Sortieren ab. Du baust sie aus Bausteinen zusammen. Hier wird jede Rechnung mit Anhang markiert und in ihren Ordner verschoben.",
-        "by": "Regeln nehman da as Sortiern ab. Du baust as aus Baustoana zamm. Do werd jede Rechnung mit Anhang markiert und in ihrn Ordner verschobn."
+        "by": "Regeln nehman da as Sortiern ab. Du baust as aus Baustoana zamm. Do werd jede Rechnung mit Anhang markiert und in ihrn Ordner verschobn.",
+        "sub": "Regeln nehmen dir das Sortieren ab. Du baust sie aus Bausteinen zusammen. Hier wird jede Rechnung mit Anhang markiert und in ihren Ordner verschoben."
       },
       "zoom": {
         "x": 340,
@@ -115,7 +138,8 @@
       },
       "text": {
         "de": "Lieber ohne Grafik? Dieselbe Regel kannst du auch als Formular ausfüllen oder als Code schreiben.",
-        "by": "Liaba ohne Grafik? De gleiche Regel konnst aa ois Formular ausfuin oda ois Code schreibn."
+        "by": "Liaba ohne Grafik? De gleiche Regel konnst aa ois Formular ausfuin oda ois Code schreibn.",
+        "sub": "Lieber ohne Grafik? Dieselbe Regel kannst du auch als Formular ausfüllen oder als Code schreiben."
       }
     },
     {
@@ -123,7 +147,8 @@
       "clip": "dry-run",
       "text": {
         "de": "Bevor etwas passiert, zeigt der Probelauf für jede Mail, was geschehen würde, und warum. Erst danach startest du die Regeln selbst.",
-        "by": "Bevor wos passiert, zoagt da Probelauf fia jede Mail, wos gschehng dad, und warum. Erst danach startst de Regeln selba."
+        "by": "Bevor wos passiert, zoagt da Probelauf fia jede Mail, wos gschehng dad, und warum. Erst danach startst de Regeln selba.",
+        "sub": "Bevor etwas passiert, zeigt der Probelauf für jede Mail, was geschehen würde, und warum. Erst danach startest du die Regeln selbst."
       }
     },
     {
@@ -131,7 +156,8 @@
       "clip": "cleanup",
       "text": {
         "de": "Willst du neuere Mails auf dem Server behalten, räumst du nur die alten auf. In der Vorschau stehen Mails, die schon im Archiv liegen. Markierte und ungelesene bleiben, solange du nichts anderes einstellst.",
-        "by": "Mogst neiere Mails auf'm Server ghoitn, raamst grod de oidn auf. In da Vorschau stengan Mails, de scho im Archiv liegn. Markierte und ungelesene bleibn, solang'st nix anders eistellst."
+        "by": "Mogst neiere Mails auf'm Server ghoitn, raamst grod de oidn auf. In da Vorschau stengan Mails, de scho im Archiv liegn. Markierte und ungelesene bleibn, solang'st nix anders eistellst.",
+        "sub": "Willst du neuere Mails auf dem Server behalten, räumst du nur die alten auf. In der Vorschau stehen Mails, die schon im Archiv liegen. Markierte und ungelesene bleiben, solange du nichts anderes einstellst."
       }
     },
     {
@@ -139,7 +165,14 @@
       "clip": "thunderbird",
       "text": {
         "de": "Thunderbird zeigt nach dem Archivieren manchmal noch alte Mails und graue Ordner. Auch die räumt das Programm auf.",
-        "by": "Thunderbird zoagt nach'm Archivieren manchmoi no oide Mails und graue Ordner. Aa de raamt as Programm auf."
+        "by": "Thunderbird zoagt nach'm Archivieren manchmoi no oide Mails und graue Ordner. Aa de raamt as Programm auf.",
+        "sub": "Thunderbird zeigt nach dem Archivieren manchmal noch alte Mails und graue Ordner. Auch die räumt das Programm auf."
+      },
+      "zoom": {
+        "x": 240,
+        "y": 150,
+        "factor": 1.5,
+        "at": 0.4
       }
     },
     {
@@ -151,7 +184,8 @@
       },
       "text": {
         "de": "Das Handbuch öffnest du mit der Taste F eins, passend zu der Stelle, an der du gerade bist. Und wenn du es lieber hell magst, wechselst du das Design.",
-        "by": "As Handbuch machst mit da Tastn F oans auf, passend zu dera Stell, wo'st grod bist. Und wennst as liaba hell mogst, wechselst as Design."
+        "by": "As Handbuch machst mit da Tastn F oans auf, passend zu dera Stell, wo'st grod bist. Und wennst as liaba hell mogst, wechselst as Design.",
+        "sub": "Das Handbuch öffnest du mit der Taste F1, passend zu der Stelle, an der du gerade bist. Und wenn du es lieber hell magst, wechselst du das Design."
       }
     },
     {
@@ -159,7 +193,8 @@
       "card": true,
       "text": {
         "de": "Jede Mail ist eine eigene Datei im offenen Format E M L. Viele Mailprogramme können sie lesen. Deine Passwörter liegen geschützt in Windows.",
-        "by": "Jede Mail is a eigene Datei im offenen Format E M L. Vui Mailprogramme kenna's lesn. Deine Passwörter liegn gschützt in Windows."
+        "by": "Jede Mail is a eigene Datei im offenen Format E M L. Vui Mailprogramme kenna's lesn. Deine Passwörter liegn gschützt in Windows.",
+        "sub": "Jede Mail ist eine eigene Datei im offenen Format EML. Viele Mailprogramme können sie lesen. Deine Passwörter liegen geschützt in Windows."
       }
     },
     {
@@ -167,7 +202,8 @@
       "card": true,
       "text": {
         "de": "Eine zweite Kopie legt das Programm nicht an. Sichere dein Archiv deshalb regelmäßig. Und Konten, die nur eine Anmeldung mit O Auth zwei erlauben, gehen nicht. Probier es am besten zuerst mit ein paar Mails aus.",
-        "by": "A zwoate Kopie legt as Programm ned o. Sicher dei Archiv deswegn regelmäßig. Und Konten, de grod a Anmeldung mit O Auth zwoa erlaubn, genga ned. Probier's am bestn zerst mit a paar Mails aus. Pfiat di!"
+        "by": "A zwoate Kopie legt as Programm ned o. Sicher dei Archiv deswegn regelmäßig. Und Konten, de grod a Anmeldung mit O Auth zwoa erlaubn, genga ned. Probier's am bestn zerst mit a paar Mails aus. Pfiat di!",
+        "sub": "Eine zweite Kopie legt das Programm nicht an. Sichere dein Archiv deshalb regelmäßig. Und Konten, die nur eine Anmeldung mit OAuth2 erlauben, gehen nicht. Probier es am besten zuerst mit ein paar Mails aus."
       }
     }
   ]
