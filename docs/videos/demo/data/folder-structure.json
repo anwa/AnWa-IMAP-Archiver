@@ -1,0 +1,29 @@
+{
+  "Format": "AnWa-IMAP-Archiver folder structure",
+  "Version": 1,
+  "Folders": [
+    {
+      "Folder": "Familie",
+      "Description": "Persönliches"
+    },
+    {
+      "Folder": "Familie/Schule",
+      "Description": "Elternbriefe und Termine der Schule"
+    },
+    {
+      "Folder": "Familie/Urlaub",
+      "Description": "Buchungen und Bilder"
+    },
+    {
+      "Folder": "Haus",
+      "Description": "Wohnung, Garten und Versicherungen"
+    },
+    {
+      "Folder": "Newsletter"
+    },
+    {
+      "Folder": "Rechnungen",
+      "Description": "Alles, was bezahlt werden muss oder bezahlt ist"
+    }
+  ]
+}

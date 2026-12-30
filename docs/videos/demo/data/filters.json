@@ -1,0 +1,55 @@
+{
+  "Format": "AnWa-IMAP-Archiver filters",
+  "Version": 2,
+  "Rules": [
+    {
+      "Id": "f1",
+      "Name": "Rechnungen mit Anhang",
+      "IsEnabled": false,
+      "Scope": {
+        "Place": "View",
+        "Accounts": [],
+        "Folders": "Inbox",
+        "ChosenFolders": [],
+        "WithSubfolders": false
+      },
+      "Steps": [
+        {
+          "Type": "Branch",
+          "Id": "f1b",
+          "Condition": {
+            "Id": "f1g",
+            "Mode": "All",
+            "Items": [
+              {
+                "Type": "Check",
+                "Id": "f1c",
+                "Property": "Subject",
+                "Test": "Contains",
+                "Values": [
+                  "Rechnung",
+                  "Abrechnung"
+                ]
+              },
+              {
+                "Type": "Check",
+                "Id": "f1d",
+                "Property": "Attachment",
+                "Test": "Yes",
+                "Values": []
+              }
+            ]
+          },
+          "Then": [
+            {
+              "Type": "Action",
+              "Id": "f1a",
+              "Kind": "Show"
+            }
+          ],
+          "Else": []
+        }
+      ]
+    }
+  ]
+}

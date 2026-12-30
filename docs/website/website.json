@@ -1,0 +1,97 @@
+{
+  "slug": "anwa-imap-archiver",
+  "reviewed": "0.16.0",
+  "name": "AnWa-IMAP-Archiver",
+  "order": 40,
+  "license": "MIT",
+  "github": "https://github.com/anwa/AnWa-IMAP-Archiver",
+  "platforms": "Windows (x64)",
+  "icon": "assets/icon/AppIcon.svg",
+  "category": {
+    "de": "E-Mail",
+    "en": "E-mail"
+  },
+  "status": {
+    "de": "In Entwicklung, gut nutzbar",
+    "en": "In development, usable"
+  },
+  "tagline": {
+    "de": "Verschiebt Mails aus beliebig vielen IMAP-Postfächern in ein lokales, durchsuchbares Archiv.",
+    "en": "Moves mails from any number of IMAP mailboxes into a local, searchable archive."
+  },
+  "notice": {
+    "de": "Nach dem Archivieren mit Löschen auf dem Server ist das Archiv oft die einzige Kopie. Nimm es in deine Datensicherung auf.",
+    "en": "After archiving with deletion on the server, the archive is often the only copy. Include it in your backup."
+  },
+  "changelog_language": "en",
+  "screenshots": [
+    {
+      "path": "screenshots/main.png",
+      "own": true,
+      "title": {
+        "de": "Postfach mit Ordnern, Mails und Vorschau",
+        "en": "Mailbox with folders, mails and preview"
+      }
+    },
+    {
+      "path": "screenshots/search.png",
+      "own": true,
+      "title": {
+        "de": "Volltextsuche im Archiv",
+        "en": "Full-text search in the archive"
+      }
+    },
+    {
+      "path": "screenshots/rules.png",
+      "own": true,
+      "title": {
+        "de": "Regeln grafisch bearbeiten",
+        "en": "Editing rules graphically"
+      }
+    },
+    {
+      "path": "screenshots/dry-run.png",
+      "own": true,
+      "title": {
+        "de": "Probelauf: zeigt vorher, was mit jeder Mail geschieht",
+        "en": "Dry run: shows beforehand what happens to every mail"
+      }
+    },
+    {
+      "path": "screenshots/cleanup.png",
+      "own": true,
+      "title": {
+        "de": "Server aufräumen mit Vorschau",
+        "en": "Server clean-up with a preview"
+      }
+    },
+    {
+      "path": "screenshots/structure.png",
+      "own": true,
+      "title": {
+        "de": "Ordnerstruktur mit einem Konto abgleichen",
+        "en": "Comparing the folder structure with an account"
+      }
+    },
+    {
+      "path": "screenshots/dark.png",
+      "own": true,
+      "title": {
+        "de": "Dunkle Darstellung",
+        "en": "Dark mode"
+      }
+    }
+  ],
+  "manuals": {
+    "de": {
+      "kind": "file",
+      "path": "docs/manual/manual.de.md",
+      "split": 2
+    },
+    "en": {
+      "kind": "file",
+      "path": "docs/manual/manual.en.md",
+      "split": 2
+    }
+  }
+}

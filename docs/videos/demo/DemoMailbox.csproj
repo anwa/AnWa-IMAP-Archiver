@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mailboxes with invented mails for the pictures of the website and the videos. Not part of the solution or of a release. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AnWaImapArchiver.Demo</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\tests\AnWaImapArchiver.Core.Tests\FakeImapServer.cs" Link="FakeImapServer.cs" />
+    <ProjectReference Include="..\..\..\src\AnWaImapArchiver.Core\AnWaImapArchiver.Core.csproj" />
+    <None Include="data\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

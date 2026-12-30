@@ -1,0 +1,152 @@
+{
+  "Format": "AnWa-IMAP-Archiver rules",
+  "Version": 3,
+  "Rules": [
+    {
+      "Id": "r1",
+      "Name": "Rechnungen",
+      "IsEnabled": true,
+      "Scope": {
+        "Place": "Server",
+        "Accounts": [],
+        "Folders": "Inbox",
+        "ChosenFolders": [],
+        "WithSubfolders": false
+      },
+      "Steps": [
+        {
+          "Type": "Branch",
+          "Id": "b1",
+          "Condition": {
+            "Id": "g0",
+            "Mode": "All",
+            "Items": [
+              {
+                "Type": "Group",
+                "Id": "g1",
+                "Mode": "All",
+                "Items": [
+                  {
+                    "Type": "Check",
+                    "Id": "c1",
+                    "Property": "Subject",
+                    "Test": "Contains",
+                    "Values": [
+                      "Rechnung",
+                      "Abrechnung"
+                    ]
+                  },
+                  {
+                    "Type": "Check",
+                    "Id": "c2",
+                    "Property": "Attachment",
+                    "Test": "Yes",
+                    "Values": []
+                  }
+                ]
+              }
+            ]
+          },
+          "Then": [
+            {
+              "Type": "Action",
+              "Id": "a1",
+              "Kind": "Flag"
+            },
+            {
+              "Type": "Action",
+              "Id": "a2",
+              "Kind": "Move",
+              "Folder": "Rechnungen"
+            }
+          ],
+          "Else": []
+        }
+      ]
+    },
+    {
+      "Id": "r2",
+      "Name": "Newsletter",
+      "IsEnabled": true,
+      "Scope": {
+        "Place": "Server",
+        "Accounts": [],
+        "Folders": "Inbox",
+        "ChosenFolders": [],
+        "WithSubfolders": false
+      },
+      "Steps": [
+        {
+          "Type": "Branch",
+          "Id": "b2",
+          "Condition": {
+            "Id": "h0",
+            "Mode": "All",
+            "Items": [
+              {
+                "Type": "Check",
+                "Id": "d1",
+                "Property": "Header",
+                "Header": "List-Unsubscribe",
+                "Test": "Present",
+                "Values": []
+              }
+            ]
+          },
+          "Then": [
+            {
+              "Type": "Action",
+              "Id": "a3",
+              "Kind": "Move",
+              "Folder": "Newsletter"
+            }
+          ],
+          "Else": []
+        }
+      ]
+    },
+    {
+      "Id": "r3",
+      "Name": "Familie",
+      "IsEnabled": true,
+      "Scope": {
+        "Place": "Server",
+        "Accounts": [],
+        "Folders": "Inbox",
+        "ChosenFolders": [],
+        "WithSubfolders": false
+      },
+      "Steps": [
+        {
+          "Type": "Branch",
+          "Id": "r3b",
+          "Condition": {
+            "Id": "r3g",
+            "Mode": "All",
+            "Items": [
+              {
+                "Type": "Check",
+                "Id": "e1",
+                "Property": "Sender",
+                "Test": "Contains",
+                "Values": [
+                  "erika@example.org",
+                  "lena@example.org"
+                ]
+              }
+            ]
+          },
+          "Then": [
+            {
+              "Type": "Action",
+              "Id": "a4",
+              "Kind": "Move",
+              "Folder": "Familie"
+            }
+          ],
+          "Else": []
+        }
+      ]
+    }
+  ]
+}
